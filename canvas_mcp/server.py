@@ -1454,6 +1454,165 @@ def onboard_after_canvas_import(
     }
 
 
+# ============================================================
+# Bootstrap tools — create a course, set its token, print the
+# Claude Desktop config snippet. These operate on paths outside
+# the server's current COURSE_DIR, so they take explicit args
+# rather than relying on get_course_dir().
+# ============================================================
+import os as _os
+import shutil as _shutil
+import stat as _stat
+import json as _json
+
+
+@mcp.tool(description="Create a new course directory from a scrubbed example in "
+                      "course-info.examples/. Copies class.yaml (with REPLACE_ME "
+                      "placeholders) and pages-src/, creates an empty .env at "
+                      "mode 600, and returns the path. The copied class.yaml "
+                      "still needs its REPLACE_ME values filled in — use "
+                      "set_canvas, set_instructor, etc., after calling this. "
+                      "Idempotent: refuses to overwrite an existing class.yaml "
+                      "unless overwrite=True.")
+def create_course_dir(
+    dest: str,
+    from_example: str = "cs270",
+    overwrite: bool = False,
+) -> dict:
+    dest_p = Path(dest).expanduser().resolve()
+    example_p = ROOT / "course-info.examples" / from_example
+    if not example_p.exists():
+        return {"mode": "error",
+                "message": f"No example at {example_p}. Available: "
+                           f"{sorted(p.name for p in (ROOT / 'course-info.examples').iterdir() if p.is_dir())}"}
+
+    class_yaml_dest = dest_p / "class.yaml"
+    if class_yaml_dest.exists() and not overwrite:
+        return {"mode":    "exists",
+                "path":    str(dest_p),
+                "message": f"{class_yaml_dest} already exists. Pass overwrite=True "
+                           f"to replace, or edit it in place with set_* tools."}
+
+    dest_p.mkdir(parents=True, exist_ok=True)
+
+    copied = []
+    example_yaml = example_p / "class.yaml"
+    if example_yaml.exists():
+        _shutil.copy2(example_yaml, class_yaml_dest)
+        copied.append("class.yaml")
+
+    example_pages_src = example_p / "pages-src"
+    if example_pages_src.exists():
+        dest_pages_src = dest_p / "pages-src"
+        dest_pages_src.mkdir(exist_ok=True)
+        for p in sorted(example_pages_src.glob("*.html")):
+            _shutil.copy2(p, dest_pages_src / p.name)
+            copied.append(f"pages-src/{p.name}")
+
+    (dest_p / "pages").mkdir(exist_ok=True)
+
+    env_path = dest_p / ".env"
+    if not env_path.exists():
+        env_path.write_text("CANVAS_TOKEN=paste_your_token_here\n", encoding="utf-8")
+        _os.chmod(env_path, _stat.S_IRUSR | _stat.S_IWUSR)  # 0600
+
+    return {
+        "mode":        "created",
+        "path":        str(dest_p),
+        "copied":      copied,
+        "env_created": not env_path.read_text().startswith("CANVAS_TOKEN=paste_your_token_here\n") is False,
+        "next_steps": [
+            f"Call set_canvas_token(token=..., course_dir={str(dest_p)!r})",
+            "Call set_canvas(course_id=..., host=...) once $COURSE_DIR points at this dir",
+            "Call set_instructor(name=..., email=...)",
+            "Replace REPLACE_ME values in Discord / TA hours / etc. via further set_* tools",
+            f"Add a Claude Desktop MCP entry: use claude_desktop_mcp_entry(server_name=..., course_dir={str(dest_p)!r})",
+        ],
+    }
+
+
+@mcp.tool(description="Write (or update) CANVAS_TOKEN in a course directory's "
+                      ".env file. Creates the file at mode 600 if missing. "
+                      "Preserves other variables already in the file. Pass "
+                      "course_dir to target a specific course; omit to use "
+                      "the server's current $COURSE_DIR.")
+def set_canvas_token(
+    token: str,
+    course_dir: str | None = None,
+) -> dict:
+    if not token or token == "paste_your_token_here":
+        return {"mode": "error", "message": "Refusing to write an empty or placeholder token."}
+
+    cd = Path(course_dir).expanduser().resolve() if course_dir else get_course_dir()
+    if not cd.exists():
+        return {"mode": "error", "message": f"Course directory does not exist: {cd}"}
+
+    env_path = cd / ".env"
+    existing_lines = []
+    if env_path.exists():
+        for raw in env_path.read_text(encoding="utf-8").splitlines():
+            if raw.strip().startswith("CANVAS_TOKEN="):
+                continue
+            existing_lines.append(raw)
+    new_text = "\n".join(existing_lines + [f"CANVAS_TOKEN={token}"]) + "\n"
+    env_path.write_text(new_text, encoding="utf-8")
+    _os.chmod(env_path, _stat.S_IRUSR | _stat.S_IWUSR)  # 0600
+
+    return {
+        "mode":    "written",
+        "path":    str(env_path),
+        "chmod":   "0600",
+        "message": f"Wrote CANVAS_TOKEN to {env_path} (token value redacted here).",
+    }
+
+
+@mcp.tool(description="Return the JSON snippet to paste into Claude Desktop's "
+                      "claude_desktop_config.json so that this MCP server "
+                      "drives a specific course directory. Also returns the "
+                      "platform-specific config file path. This tool cannot "
+                      "edit the config file itself (Claude reads it at startup "
+                      "and it may contain other servers we shouldn't touch).")
+def claude_desktop_mcp_entry(
+    server_name: str,
+    course_dir: str | None = None,
+) -> dict:
+    import platform as _platform
+    cd = Path(course_dir).expanduser().resolve() if course_dir else get_course_dir()
+    server_path = ROOT / "canvas_mcp" / "server.py"
+
+    entry = {
+        server_name: {
+            "command": "python3",
+            "args":    [str(server_path)],
+            "env":     {"COURSE_DIR": str(cd)},
+        }
+    }
+    snippet = _json.dumps(entry, indent=2)
+
+    system = _platform.system()
+    if system == "Darwin":
+        config_path = "~/Library/Application Support/Claude/claude_desktop_config.json"
+    elif system == "Windows":
+        config_path = "%APPDATA%\\Claude\\claude_desktop_config.json"
+    else:
+        config_path = "~/.config/Claude/claude_desktop_config.json"
+
+    return {
+        "mode":        "ok",
+        "config_path": config_path,
+        "server_name": server_name,
+        "course_dir":  str(cd),
+        "snippet":     snippet,
+        "instructions": [
+            f"Open {config_path}.",
+            "Find (or add) the top-level \"mcpServers\" object.",
+            "Merge the snippet below into it. For multiple courses, add one "
+            "entry per course, each with its own COURSE_DIR.",
+            "Save, then restart Claude Desktop.",
+        ],
+    }
+
+
 # ------------------------------------------------------------
 # Entry point
 # ------------------------------------------------------------

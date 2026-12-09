@@ -1,21 +1,18 @@
 #!/usr/bin/env bash
-# One-shot setup for a new clone of the Canvas Course Toolkit.
+# One-shot bootstrap for a new clone of the Canvas Course Toolkit.
 #
-# Checks Python, installs the dependencies, prompts for a Canvas access
-# token and writes .env, then prints the Claude Desktop MCP server
-# snippet. Safe to re-run.
+# Keeps itself minimal — Python deps, MCP server sanity check, and the
+# blank Claude Desktop entry you paste before everything else happens
+# through conversation (create_course_dir, set_canvas_token, set_canvas,
+# etc. are now MCP tools).
 #
 # Usage:
 #   ./setup.sh
 set -euo pipefail
 
-# ------------------------------------------------------------
-# Resolve paths
-# ------------------------------------------------------------
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 cd "$ROOT"
 
-# Pretty-print helpers.
 bold()  { printf '\033[1m%s\033[0m\n' "$*"; }
 dim()   { printf '\033[2m%s\033[0m\n' "$*"; }
 ok()    { printf '  \033[32m✓\033[0m %s\n' "$*"; }
@@ -23,8 +20,8 @@ warn()  { printf '  \033[33m!\033[0m %s\n' "$*"; }
 err()   { printf '  \033[31m✗\033[0m %s\n' "$*" >&2; }
 
 echo
-bold "Canvas Course Toolkit — setup"
-dim  "Working directory: $ROOT"
+bold "Canvas Course Toolkit — bootstrap"
+dim  "Toolkit location: $ROOT"
 echo
 
 # ------------------------------------------------------------
@@ -50,7 +47,7 @@ ok "python3 $PYTHON_VER"
 echo
 bold "2. Install Python dependencies"
 dim  "Installing from requirements.txt into your user site-packages."
-dim  "If you'd rather use a venv, press Ctrl-C and run:"
+dim  "To use a venv instead, press Ctrl-C and run:"
 dim  "    python3 -m venv .venv && source .venv/bin/activate && pip install -r requirements.txt"
 echo
 read -r -p "  Install now? [Y/n] " yn
@@ -59,65 +56,15 @@ if [[ "$yn" =~ ^[Yy] ]]; then
     python3 -m pip install --user --quiet -r requirements.txt
     ok "requirements.txt installed"
 else
-    warn "Skipped dependency install. The MCP server won't run until deps are installed."
+    warn "Skipped. The MCP server won't run until deps are installed."
 fi
 
 # ------------------------------------------------------------
-# 3. Pick a course directory
+# 3. Verify the MCP server loads
 # ------------------------------------------------------------
 echo
-bold "3. Course directory"
-dim "Each course lives in its own directory OUTSIDE this public repo."
-dim "The toolkit reads from whichever path you give to --course."
-echo
-DEFAULT_COURSE_DIR="$HOME/classes/my-course/canvas-data"
-read -r -p "  Where should your course data live? [${DEFAULT_COURSE_DIR}] " COURSE_DIR
-COURSE_DIR="${COURSE_DIR:-$DEFAULT_COURSE_DIR}"
-COURSE_DIR="$(python3 -c "import os,sys; print(os.path.expanduser(sys.argv[1]))" "$COURSE_DIR")"
-
-if [ -f "$COURSE_DIR/class.yaml" ]; then
-    ok "Using existing course at $COURSE_DIR"
-else
-    mkdir -p "$COURSE_DIR"
-    EXAMPLE="$ROOT/course-info.examples/cs270"
-    if [ -d "$EXAMPLE" ]; then
-        cp -R "$EXAMPLE/." "$COURSE_DIR/"
-        ok "Seeded $COURSE_DIR from course-info.examples/cs270/"
-        warn "Edit $COURSE_DIR/class.yaml and replace every REPLACE_ME / 0 TODO."
-    else
-        warn "No example to seed from. Create $COURSE_DIR/class.yaml yourself."
-    fi
-fi
-
-# ------------------------------------------------------------
-# 4. Canvas access token → <course>/.env
-# ------------------------------------------------------------
-echo
-bold "4. Canvas access token"
-ENV_FILE="$COURSE_DIR/.env"
-if [ -f "$ENV_FILE" ] && grep -q '^CANVAS_TOKEN=' "$ENV_FILE" && ! grep -q 'paste_your_token_here' "$ENV_FILE"; then
-    ok "$ENV_FILE already has a CANVAS_TOKEN — leaving it alone."
-else
-    dim "Generate one in Canvas: Account → Settings → + New Access Token."
-    dim "Treat it like a password — one semester expiry is fine."
-    echo
-    read -r -s -p "  Paste your Canvas token (hidden): " TOKEN
-    echo
-    if [ -z "$TOKEN" ]; then
-        warn "No token entered. Skipping .env write."
-    else
-        printf 'CANVAS_TOKEN=%s\n' "$TOKEN" > "$ENV_FILE"
-        chmod 600 "$ENV_FILE"
-        ok "Wrote $ENV_FILE (mode 600)"
-    fi
-fi
-
-# ------------------------------------------------------------
-# 5. Verify the server imports
-# ------------------------------------------------------------
-echo
-bold "5. Verify the MCP server loads"
-if python3 -c "import sys; sys.path.insert(0, 'canvas_mcp'); import server" 2>/dev/null; then
+bold "3. Verify the MCP server loads"
+if python3 -c "import sys; sys.path.insert(0, 'canvas_mcp'); sys.path.insert(0, 'scripts'); import server" 2>/dev/null; then
     ok "canvas_mcp/server.py imports cleanly"
 else
     err "canvas_mcp/server.py failed to import. Run:"
@@ -126,46 +73,61 @@ else
 fi
 
 # ------------------------------------------------------------
-# 6. Claude Desktop config snippet
+# 4. Register a blank MCP entry in Claude Desktop
 # ------------------------------------------------------------
 echo
-bold "6. Point Claude Desktop at this MCP server"
+bold "4. Register with Claude Desktop"
 case "$(uname -s)" in
     Darwin*) CFG='~/Library/Application Support/Claude/claude_desktop_config.json' ;;
     *)       CFG='~/.config/Claude/claude_desktop_config.json or %APPDATA%\\Claude\\claude_desktop_config.json' ;;
 esac
-SERVER_NAME="canvas-$(basename "$(dirname "$COURSE_DIR")")"
 cat <<EOF
 
-  Add this to the "mcpServers" section of:
+  Add this bare entry to the "mcpServers" section of:
       $CFG
 
   ───────────────────────────────────────────────────────────────
-  "$SERVER_NAME": {
+  "canvas-toolkit": {
     "command": "python3",
-    "args": ["$ROOT/canvas_mcp/server.py"],
-    "env": { "COURSE_DIR": "$COURSE_DIR" }
+    "args": ["$ROOT/canvas_mcp/server.py"]
   }
   ───────────────────────────────────────────────────────────────
 
-  Restart Claude Desktop. The server should appear in the tool list.
-  For additional courses, add another server entry with its own
-  COURSE_DIR.
+  Restart Claude Desktop.
+
+  Note: no COURSE_DIR yet — the server starts without one. You'll use
+  it to CREATE the first course directory, then reconfigure this entry
+  (or add per-course entries) with a COURSE_DIR pointing at it.
 
 EOF
 
 # ------------------------------------------------------------
-# 7. Next step for a taking-over instructor
+# 5. Next conversation
 # ------------------------------------------------------------
-bold "7. Smoke-test"
-cat <<EOF
+bold "5. Create your first course through conversation"
+cat <<'EOF'
 
-  From the toolkit directory:
+  In Claude Desktop, prompt:
 
-      python3 scripts/list_assignments.py --course "$COURSE_DIR"
+      "Create a new course directory at ~/classes/cs574/canvas-data from
+       the cs270 example. Here's my Canvas token: <paste>. Course id is
+       40584. I'm <name> <<email>>. Give me the Claude Desktop entry I
+       need to re-register the server with that course."
 
-  If you see your Canvas assignments listed, the wiring works.
+  The agent runs, in order:
+     1. create_course_dir(dest=..., from_example='cs270')
+     2. set_canvas_token(token=..., course_dir=...)
+     3. claude_desktop_mcp_entry(server_name=..., course_dir=...)
+     4. You paste the returned snippet into Claude Desktop config,
+        restart, and the server now operates on that course
+     5. set_canvas(course_id=..., host=...)
+     6. set_instructor(name=..., email=...)
+     7. Fill in remaining class.yaml values with set_* / add_* tools
 
-  See README.md for the full walkthrough.
+  For a brand-new course, call start_new_course() instead of using the
+  cs270 example. For taking over the same course from a previous
+  instructor via Canvas export/import, call onboard_after_canvas_import.
+
+  See README.md for more.
 
 EOF

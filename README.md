@@ -63,9 +63,12 @@ code changes merge.
 
 ## I'm a new instructor adopting this toolkit
 
-Six steps, ~15 minutes.
+Most of the setup happens through conversation with the MCP server.
+The bare-bones bootstrap is just four commands; everything else —
+creating the course directory, writing your Canvas token, filling in
+class.yaml — is an MCP tool call.
 
-### 1. Fork and clone the toolkit
+### 1. Clone + install
 
 ```bash
 # On GitHub: fork quinnsnell/canvas-course-toolkit → <you>/canvas-course-toolkit
@@ -73,83 +76,88 @@ Six steps, ~15 minutes.
 cd ~/classes      # or anywhere you like — path is not special
 git clone git@github.com:<you>/canvas-course-toolkit.git
 cd canvas-course-toolkit
-```
-
-### 2. Install the Python dependencies
-
-```bash
 python3 -m pip install --user -r requirements.txt
 ```
 
-If pip complains about conflicts with existing packages, use a venv:
-
+If pip complains, use a venv:
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-### 3. Create your course directory from the example
-
-```bash
-# wherever you like — this is your private, local-only course data
-mkdir -p ~/classes/<your-course>
-cp -r course-info.examples/cs270/* ~/classes/<your-course>/canvas-data/
-```
-
-Edit `~/classes/<your-course>/canvas-data/class.yaml` and replace every
-`REPLACE_ME` / `0  # TODO` with your course's real values
-(course_id, email, Discord URL, etc.).
-
-### 4. Create your Canvas access token + `.env`
-
-In Canvas: **Account → Settings → + New Access Token** (under "Approved
-Integrations"). Short expiry (one semester) is fine. Copy the token
-immediately — Canvas will not show it again.
-
-```bash
-echo "CANVAS_TOKEN=paste-token-here" > ~/classes/<your-course>/canvas-data/.env
-chmod 600 ~/classes/<your-course>/canvas-data/.env
-```
-
-Token is the only secret. Course id and host live in `class.yaml`.
-
-### 5. Smoke-test
-
-```bash
-# from the toolkit clone:
-python3 scripts/list_assignments.py --course ~/classes/<your-course>/canvas-data
-```
-
-If you see your Canvas assignments listed, the wiring works.
-
-### 6. Point Claude Desktop (or ChatGPT Enterprise) at the MCP server
+### 2. Register a bare MCP entry in Claude Desktop
 
 Edit `~/Library/Application Support/Claude/claude_desktop_config.json`
 (macOS) or `%APPDATA%\Claude\claude_desktop_config.json` (Windows) and
-add an entry to `mcpServers`. The `COURSE_DIR` env var tells the
-server which course to drive:
+add to `mcpServers`:
 
 ```json
 {
   "mcpServers": {
-    "canvas-<yourcourse>": {
+    "canvas-toolkit": {
       "command": "python3",
-      "args": ["/Users/<you>/classes/canvas-course-toolkit/canvas_mcp/server.py"],
-      "env": { "COURSE_DIR": "/Users/<you>/classes/<your-course>/canvas-data" }
+      "args": ["/Users/<you>/classes/canvas-course-toolkit/canvas_mcp/server.py"]
     }
   }
 }
 ```
 
-To drive multiple courses, add one server entry per course (distinct
-`name` + `COURSE_DIR`). Restart Claude Desktop so it loads them.
+No `COURSE_DIR` yet — the server starts without one. You'll use it
+to create the course directory, then reconfigure this entry (or add
+a sibling entry per course) with a `COURSE_DIR`.
+
+Restart Claude Desktop.
+
+### 3. Generate your Canvas access token
+
+In Canvas: **Account → Settings → + New Access Token** (under "Approved
+Integrations"). Short expiry (one semester) is fine. Copy the token
+immediately — Canvas will not show it again.
+
+### 4. One conversation for everything else
+
+Open Claude Desktop and prompt:
+
+> **New course from the example:**
+>
+> "Create a new course directory at `~/classes/cs574/canvas-data` from
+> the cs270 example. Here's my Canvas token: `xxx`. Course id is
+> `40584`. I'm Jane Smith `<jsmith@byu.edu>`. Generate the Claude
+> Desktop entry I need to re-register the server with that course."
+
+The agent calls, with your approval:
+1. `create_course_dir(dest=..., from_example='cs270')` — mkdir, copy example, chmod stub `.env`
+2. `set_canvas_token(token=..., course_dir=...)` — writes `.env` at mode 600
+3. `claude_desktop_mcp_entry(server_name=..., course_dir=...)` — returns the JSON snippet
+
+Paste the snippet into your Claude Desktop config, restart, and the
+agent now operates on that course. Then continue filling in details:
+
+4. `set_canvas(course_id=..., host=...)`
+5. `set_instructor(name=..., email=...)`
+6. `set_discord(invite_url=..., ...)`, `set_ai_policy`, `add_lab`, etc.
+
+> **Taking over the same course (Canvas Export → Import) from a previous instructor:**
+>
+> "I just imported CS 270 from Quinn for Winter 2027. New course id
+> 45678. I'm Peter Killian `<pkillian@byu.edu>`. Onboard me."
+
+The agent calls `onboard_after_canvas_import` which chains:
+`create_course_dir` → `set_canvas_token` → `fork_course_for_new_semester` → `map_assignment_ids` → `render_pages` → `push_pages` → `health_check`.
+
+### Driving multiple courses
+
+Every MCP server instance is tied to one course via `COURSE_DIR`. For
+more than one course, add a server entry per course (distinct names,
+distinct `COURSE_DIR` env vars). Switching courses in a conversation
+means switching which MCP server the tool call routes to.
 
 ### Troubleshooting
 
 - **`401 Unauthorized`** — token wrong, expired, or missing. Regenerate
-  in Canvas and update `<course>/canvas-data/.env`.
-- **`404 Not Found` on the course** — wrong `course_id` in your
-  course's `class.yaml`.
+  in Canvas and re-run `set_canvas_token`.
+- **`404 Not Found` on the course** — wrong `course_id`. Re-run
+  `set_canvas(course_id=<correct>)`.
 - **Claude Desktop doesn't see the tools** — check the path in
   `claude_desktop_config.json` is absolute and the Python at that path
   can import `mcp`. Run `python3 /path/to/canvas-course-toolkit/canvas_mcp/server.py`
