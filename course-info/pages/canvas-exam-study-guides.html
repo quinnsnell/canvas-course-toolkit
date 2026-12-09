@@ -44,6 +44,7 @@
 <ul style="margin: 0; padding-left: 22px; line-height: 1.75; color: #2b3440;">
 <li>Bayes' theorem</li>
 <li>How to compute the probabilities</li>
+<li>Zero probabilities and Laplace smoothing</li>
 </ul>
 
 <h3 style="margin: 18px 0 4px 0; color: #002E5D; font-size: 1.02em; font-weight: bold;">Performance</h3>
@@ -77,6 +78,7 @@
 <li>Interpreting trees</li>
 <li>Avoiding overfit</li>
 <li>Gini</li>
+<li>Information gain and entropy; why gain favors high-cardinality attributes</li>
 </ul>
 
 <h3 style="margin: 18px 0 4px 0; color: #002E5D; font-size: 1.02em; font-weight: bold;">Support Vector Machines</h3>
@@ -123,6 +125,11 @@
 <li>Backpropagation</li>
 <li>Loss and cross entropy</li>
 <li>Activation functions &mdash; when each is used and what it looks like</li>
+<li>Softmax output for multi-class classification</li>
+<li>Learning rate &mdash; effect of too small vs. too large</li>
+<li>Choosing hidden-layer size using a validation set</li>
+<li>Dropout and batch normalization</li>
+<li>Vanishing and exploding gradients</li>
 <li>Overfitting and regularization</li>
 </ul>
 
@@ -132,6 +139,10 @@
 <li>Types of ensembles</li>
 <li>Exploiting variation in data vs. variation in algorithms</li>
 <li>Bootstrapping and bagging, including AdaBoost and gradient boosting</li>
+<li>Voting &mdash; hard vs. soft</li>
+<li>Random Forest &mdash; bagging plus random feature subset at each split</li>
+<li>Stacking &mdash; meta-learner trained on base-model predictions</li>
+<li>XGBoost and other gradient boosting implementations</li>
 </ul>
 
 <h3 style="margin: 18px 0 4px 0; color: #002E5D; font-size: 1.02em; font-weight: bold;">Clustering</h3>
@@ -139,19 +150,23 @@
 <li>K-means</li>
 <li>HAC (hierarchical agglomerative clustering)</li>
 <li>DBSCAN</li>
-<li>Metrics &mdash; inertia, silhouette, and others</li>
+<li>Metrics &mdash; inertia, silhouette, DBCV; picking the right one for the cluster shape</li>
 <li>Linkages</li>
+<li>Strengths and weaknesses of each clustering method</li>
 </ul>
 
 <h3 style="margin: 18px 0 4px 0; color: #002E5D; font-size: 1.02em; font-weight: bold;">Dimensionality Reduction</h3>
 <ul style="margin: 0; padding-left: 22px; line-height: 1.75; color: #2b3440;">
 <li>Curse of dimensionality</li>
-<li>Feature selection</li>
+<li>Feature selection &mdash; filter vs. wrapper methods</li>
 <li>Feature reduction</li>
 <li>Variance and covariance</li>
 <li>PCA</li>
+<li>Standardizing features before PCA</li>
+<li>LDA &mdash; supervised, finds directions that separate classes</li>
 <li>t-SNE</li>
 <li>UMAP</li>
+<li>Strengths and weaknesses of each dimensionality reduction method</li>
 </ul>
 
 <h3 style="margin: 18px 0 4px 0; color: #002E5D; font-size: 1.02em; font-weight: bold;">Feature Engineering</h3>
@@ -159,14 +174,8 @@
 <li>Potential issues with data</li>
 <li>Handling missingness, bias, and similar problems</li>
 <li>Transforming features &mdash; one-hot encoding, discretization, and others</li>
-</ul>
-
-<h3 style="margin: 18px 0 4px 0; color: #002E5D; font-size: 1.02em; font-weight: bold;">Time Series Analysis</h3>
-<ul style="margin: 0; padding-left: 22px; line-height: 1.75; color: #2b3440;">
-<li>What makes time series data different &mdash; ordering, autocorrelation, non-stationarity</li>
-<li>Train / test splits that respect time order</li>
-<li>Common transformations &mdash; differencing, lag features, rolling statistics</li>
-<li>Baseline forecasting approaches and when to use them</li>
+<li>Scaling &mdash; standardization and normalization</li>
+<li>Data leakage &mdash; fit transformers on the training split only; use a Pipeline to avoid it</li>
 </ul>
 
 </div>
@@ -181,7 +190,12 @@
 <li>Perceptron weight updates</li>
 <li>Backpropagation</li>
 <li>Loss functions (L1, L2, cross-entropy, and others)</li>
+<li>Softmax probabilities</li>
 <li>Standardization and normalization</li>
+<li>K-means centroid updates (any distance metric)</li>
+<li>HAC distances for single, complete, and average linkage</li>
+<li>Silhouette score</li>
+<li>Share of variance from PCA eigenvalues</li>
 </ul>
 </div>
 
