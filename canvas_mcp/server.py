@@ -36,7 +36,10 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 
-from mcp.server.mcpserver import MCPServer
+try:
+    from mcp.server.mcpserver import MCPServer                  # mcp >= 2.0
+except ModuleNotFoundError:  # pragma: no cover
+    from mcp.server.fastmcp import FastMCP as MCPServer         # mcp 1.x
 
 from _common import load_env, api, paginate, active_student_ids, get_course_dir, set_course_dir  # noqa: E402
 
@@ -150,7 +153,7 @@ def _yaml_write(mutator, confirm: bool, description: str) -> dict:
 # ------------------------------------------------------------
 # MCP server
 # ------------------------------------------------------------
-mcp = MCPServer(name="canvas-course-toolkit", version="0.1.0")
+mcp = MCPServer(name="canvas-course-toolkit")
 
 
 # ============================================================

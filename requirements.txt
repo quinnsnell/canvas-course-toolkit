@@ -7,6 +7,10 @@
 # about conflicts with other packages you have installed, use a
 # venv (python3 -m venv .venv && source .venv/bin/activate).
 
-mcp[cli]>=2.3.0,<3
+# Pinned to 1.x: MCP 2.x's stdio transport does not respond to the
+# initialize handshake over subprocess pipes (verified against mcp 2.3.0
+# with both Claude Desktop and the SDK's own stdio_client). Re-evaluate
+# once 2.x stdio is confirmed working.
+mcp[cli]>=1.30,<2
 ruamel.yaml>=0.18,<1
 jinja2>=3.1,<4
