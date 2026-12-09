@@ -1096,21 +1096,26 @@ def health_check() -> dict:
 # ============================================================
 @mcp.tool(description="Shift every assignment's due_at, unlock_at, and "
                       "lock_at dates by N days (positive = forward, "
-                      "negative = backward). The main use case is after a "
-                      "Canvas Export/Import, where every imported "
-                      "assignment keeps the previous semester's dates — one "
-                      "call reanchors them to the new term. Pass "
-                      "assignment_ids to limit scope to specific ids. "
-                      "Dry-run by default; the preview shows every proposed "
-                      "shift (truncated to 20 for readability).")
+                      "negative = backward). Naive day arithmetic — it "
+                      "does NOT preserve day-of-week unless N happens to "
+                      "be a multiple of 7. For CROSS-SEMESTER moves use "
+                      "reschedule_to_semester instead, which anchors by "
+                      "(week_of_term, day_of_week) and is leap-year and "
+                      "semester-length safe. Use shift_due_dates for "
+                      "small within-semester adjustments (e.g. 'bump every "
+                      "deadline back 3 days this week'). Pass "
+                      "assignment_ids to limit scope. Pass course_id to "
+                      "target a different course than the one in "
+                      "class.yaml. Dry-run by default.")
 def shift_due_dates(
     days: int,
     assignment_ids: list | None = None,
+    course_id: int | None = None,
     confirm: bool = False,
 ) -> dict:
     from datetime import timedelta
     _ensure_env()
-    cid = _course_id()
+    cid = str(course_id) if course_id is not None else _course_id()
     delta = timedelta(days=days)
 
     all_assns = paginate(f"/courses/{cid}/assignments?per_page=100")
@@ -1160,6 +1165,134 @@ def shift_due_dates(
         "failure_count":   len(failures),
         "failures":        failures[:10] if failures else [],
     }
+
+
+# ============================================================
+# TOOL: reschedule_to_semester   (Canvas-side — confirm required)
+# ============================================================
+@mcp.tool(description="Reschedule every assignment's due/unlock/lock dates "
+                      "from one semester to another, preserving (week_of_term, "
+                      "day_of_week). Takes source_start and target_start — any "
+                      "date in week 1 of each term works; internally both get "
+                      "anchored to the Monday of that week, so the resulting "
+                      "shift is always a multiple of 7 days. Weekday is "
+                      "preserved by construction; the math is leap-year safe "
+                      "and semester-length agnostic. Pass target_end to get a "
+                      "warning when an assignment lands past the end of the "
+                      "target term. Pass course_id to target a different "
+                      "course than the one in class.yaml. "
+                      "SAFETY: if any date lands past target_end, confirm=True "
+                      "alone is refused — the tool returns with the warnings "
+                      "and requires you (the agent) to surface them to the "
+                      "user, get an explicit 'yes I accept these overruns', "
+                      "and then call again with acknowledge_warnings=True. "
+                      "Dry-run by default.")
+def reschedule_to_semester(
+    source_start: str,                     # "YYYY-MM-DD"
+    target_start: str,                     # "YYYY-MM-DD"
+    target_end:   str | None = None,       # "YYYY-MM-DD"
+    course_id: int | None = None,
+    assignment_ids: list | None = None,
+    confirm: bool = False,
+    acknowledge_warnings: bool = False,
+) -> dict:
+    from datetime import date, timedelta
+    _ensure_env()
+    cid = str(course_id) if course_id is not None else _course_id()
+
+    try:
+        src = date.fromisoformat(source_start)
+        tgt = date.fromisoformat(target_start)
+        tgt_end = date.fromisoformat(target_end) if target_end else None
+    except ValueError as e:
+        return {"error": f"Bad date format (expected YYYY-MM-DD): {e}"}
+
+    # Anchor both terms to the Monday of their start-week. The shift is
+    # (target_monday − source_monday), always a multiple of 7, so every
+    # assignment's day-of-week is preserved by construction.
+    src_mon = src - timedelta(days=src.weekday())
+    tgt_mon = tgt - timedelta(days=tgt.weekday())
+    delta   = tgt_mon - src_mon
+
+    all_assns = paginate(f"/courses/{cid}/assignments?per_page=100")
+    if assignment_ids:
+        wanted = {int(a) for a in assignment_ids}
+        candidates = [a for a in all_assns if a["id"] in wanted]
+    else:
+        candidates = all_assns
+
+    warnings = []
+    proposed = []
+    for a in candidates:
+        shifts = {}
+        for field in ("due_at", "unlock_at", "lock_at"):
+            old = a.get(field)
+            if not old:
+                continue
+            old_dt   = _parse_iso(old)
+            new_dt   = old_dt + delta             # timedelta on datetime keeps time
+            new      = new_dt.strftime("%Y-%m-%dT%H:%M:%SZ")
+            week_src = (old_dt.date() - src_mon).days // 7 + 1   # 1-indexed
+            dow      = old_dt.strftime("%a")
+            entry = {"old": old, "new": new, "week": week_src, "dow": dow}
+            if tgt_end and new_dt.date() > tgt_end:
+                entry["past_target_end"] = True
+                warnings.append(
+                    f"{a['name'][:40]!r} {field} lands {new[:10]} ({dow}, "
+                    f"week {week_src}) — past target_end {target_end}"
+                )
+            shifts[field] = entry
+        if shifts:
+            proposed.append({"id": a["id"], "name": a["name"], "shifts": shifts})
+
+    if not proposed:
+        return {"mode": "no changes",
+                "message": "No assignments with due/unlock/lock dates match."}
+
+    result = {
+        "source_week0_monday": src_mon.isoformat(),
+        "target_week0_monday": tgt_mon.isoformat(),
+        "shift_days":          delta.days,
+        "weekday_preserving":  delta.days % 7 == 0,
+        "candidate_count":     len(proposed),
+        "warning_count":       len(warnings),
+        "warnings":            warnings[:10],
+        "proposed":            proposed[:20],
+        "truncated":           len(proposed) > 20,
+    }
+
+    if not confirm:
+        result["mode"] = (f"dry-run (anchor Monday → Monday shift of "
+                          f"{delta.days:+d} days; same weekday guaranteed)")
+        return result
+
+    # Safety gate: don't let confirm=True silently paper over warnings.
+    if warnings and not acknowledge_warnings:
+        result["mode"] = "BLOCKED — warnings present"
+        result["message"] = (
+            f"{len(warnings)} date(s) will land past target_end "
+            f"({target_end}). Surface these warnings to the user, get "
+            f"explicit confirmation they're OK, then call again with "
+            f"acknowledge_warnings=True. If the user wants to exclude the "
+            f"overrunning assignments, re-call with assignment_ids limited "
+            f"to the safe ids and handle the overrunning ones separately."
+        )
+        return result
+
+    successes, failures = [], []
+    for p in proposed:
+        body = {"assignment": {k: v["new"] for k, v in p["shifts"].items()}}
+        try:
+            api("PUT", f"/courses/{cid}/assignments/{p['id']}", body=body)
+            successes.append(p["id"])
+        except SystemExit as e:
+            failures.append({"id": p["id"], "name": p["name"], "error": str(e)[:200]})
+
+    result["mode"]          = "applied"
+    result["success_count"] = len(successes)
+    result["failure_count"] = len(failures)
+    result["failures"]      = failures[:10]
+    return result
 
 
 # ============================================================
