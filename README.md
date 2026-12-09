@@ -177,6 +177,11 @@ Canvas/
 │   └── pages/                            build output: generated + copied HTML,
 │                                         pushed to Canvas by push_to_canvas.py
 │
+├── course-info.examples/             REFERENCE STATIC PAGES — per past course
+│   └── cs270/pages-src/                  example pages from CS 270; render.py
+│                                         reads these as a fallback when the
+│                                         active course-info/pages-src/ is empty
+│
 ├── templates/                        GENERIC SCAFFOLDING — shared across courses
 │   ├── DESIGN-SYSTEM.md                  palette, typography, Pope Tech conventions
 │   ├── COMPONENTS.md                     reusable HTML snippet catalog

@@ -1092,6 +1092,77 @@ def health_check() -> dict:
 
 
 # ============================================================
+# TOOL: shift_due_dates   (Canvas-side — confirm required)
+# ============================================================
+@mcp.tool(description="Shift every assignment's due_at, unlock_at, and "
+                      "lock_at dates by N days (positive = forward, "
+                      "negative = backward). The main use case is after a "
+                      "Canvas Export/Import, where every imported "
+                      "assignment keeps the previous semester's dates — one "
+                      "call reanchors them to the new term. Pass "
+                      "assignment_ids to limit scope to specific ids. "
+                      "Dry-run by default; the preview shows every proposed "
+                      "shift (truncated to 20 for readability).")
+def shift_due_dates(
+    days: int,
+    assignment_ids: list | None = None,
+    confirm: bool = False,
+) -> dict:
+    from datetime import timedelta
+    _ensure_env()
+    cid = _course_id()
+    delta = timedelta(days=days)
+
+    all_assns = paginate(f"/courses/{cid}/assignments?per_page=100")
+    if assignment_ids:
+        wanted = {int(a) for a in assignment_ids}
+        candidates = [a for a in all_assns if a["id"] in wanted]
+    else:
+        candidates = all_assns
+
+    proposed = []
+    for a in candidates:
+        shifts = {}
+        for field in ("due_at", "unlock_at", "lock_at"):
+            old = a.get(field)
+            if old:
+                new = (_parse_iso(old) + delta).strftime("%Y-%m-%dT%H:%M:%SZ")
+                shifts[field] = {"old": old, "new": new}
+        if shifts:
+            proposed.append({"id": a["id"], "name": a["name"], "shifts": shifts})
+
+    if not proposed:
+        return {"mode": "no changes",
+                "message": "No assignments with due/unlock/lock dates match."}
+
+    if not confirm:
+        return {
+            "mode":           f"dry-run (shift by {days:+d} days)",
+            "candidate_count": len(proposed),
+            "proposed":        proposed[:20],
+            "truncated":       len(proposed) > 20,
+            "note":            "Set confirm=True to apply shifts to all candidates.",
+        }
+
+    successes, failures = [], []
+    for p in proposed:
+        body = {"assignment": {k: v["new"] for k, v in p["shifts"].items()}}
+        try:
+            api("PUT", f"/courses/{cid}/assignments/{p['id']}", body=body)
+            successes.append(p["id"])
+        except SystemExit as e:
+            failures.append({"id": p["id"], "name": p["name"], "error": str(e)[:200]})
+
+    return {
+        "mode":            "applied",
+        "shifted_by_days": days,
+        "success_count":   len(successes),
+        "failure_count":   len(failures),
+        "failures":        failures[:10] if failures else [],
+    }
+
+
+# ============================================================
 # TOOL: onboard_after_canvas_import  (one-call handoff)
 # ============================================================
 @mcp.tool(description="One-shot onboarding for a new instructor who has just "

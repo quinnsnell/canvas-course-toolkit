@@ -48,6 +48,15 @@ PAGES_OUT     = COURSE_INFO / "pages"
 TEMPLATES_DIR = ROOT / "templates" / "pages"
 BOILERPLATE   = ROOT / "templates" / "boilerplate"
 
+# Reference pages committed to the repo but kept out of any one
+# course's active pages-src/. render.py reads from these when the
+# active pages-src/ doesn't contain a file — which lets a course
+# inherit the canonical repo's example content without duplicating
+# it, and lets new-course adopters start with an empty pages-src/.
+# Example slug (e.g. "cs270") comes from course.code lowercased and
+# space-stripped.
+EXAMPLES_ROOT = ROOT / "course-info.examples"
+
 # Maps each structural .j2 template filename to the Canvas page filename
 # it produces. Hand-authored pages do not appear here.
 STRUCTURAL = {
@@ -106,20 +115,36 @@ def render_structural(env, context, out_dir, only=None):
     return out
 
 
-def copy_static(out_dir, only=None, course_id=None):
-    """Copy every hand-authored page from pages-src/ into out_dir.
+def _static_sources(course_slug=None):
+    """Yield (name, Path) for every hand-authored static page the
+    renderer should copy, preferring active pages-src/ and falling
+    back to course-info.examples/<slug>/pages-src/ when a file isn't
+    in the active directory."""
+    seen = set()
+    if PAGES_SRC.exists():
+        for p in sorted(PAGES_SRC.glob("*.html")):
+            seen.add(p.name)
+            yield p.name, p
+    if course_slug:
+        fallback = EXAMPLES_ROOT / course_slug / "pages-src"
+        if fallback.exists():
+            for p in sorted(fallback.glob("*.html")):
+                if p.name not in seen:
+                    yield p.name, p
 
-    Substitutes {{COURSE_ID}} with the active course's Canvas id so
-    static pages are portable across course shells. Pass course_id
-    explicitly (from class.yaml) or pass None to skip substitution.
+
+def copy_static(out_dir, only=None, course_id=None, course_slug=None):
+    """Copy every hand-authored page into out_dir. Reads from the active
+    course-info/pages-src/ first, then from
+    course-info.examples/<course_slug>/pages-src/ for any file not in
+    the active directory. Substitutes {{COURSE_ID}} with the course's
+    Canvas id so static pages are portable across course shells.
     """
     out = []
-    if not PAGES_SRC.exists():
-        return out
-    for src in sorted(PAGES_SRC.glob("*.html")):
-        if only and src.name != only:
+    for name, src in _static_sources(course_slug=course_slug):
+        if only and name != only:
             continue
-        dest = out_dir / src.name
+        dest = out_dir / name
         if course_id is not None:
             text = src.read_text(encoding="utf-8")
             text = text.replace("{{COURSE_ID}}", str(course_id))
@@ -232,10 +257,13 @@ def main():
     context = resolve_strings(context, context)
 
     cid = (context.get("course", {}) or {}).get("canvas", {}).get("course_id")
+    # Example-pages slug is derived from course.code — "CS 270" → "cs270".
+    ccode = (context.get("course", {}) or {}).get("code", "") or ""
+    course_slug = ccode.lower().replace(" ", "") or None
 
     produced = []
     produced += render_structural_with_post(env, context, args.out, only=args.only)
-    produced += copy_static(args.out, only=args.only, course_id=cid)
+    produced += copy_static(args.out, only=args.only, course_id=cid, course_slug=course_slug)
 
     if not args.check:
         print(f"Rendered {len(produced)} page(s) to {args.out}:")
