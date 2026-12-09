@@ -106,8 +106,13 @@ def render_structural(env, context, out_dir, only=None):
     return out
 
 
-def copy_static(out_dir, only=None):
-    """Copy every hand-authored page from pages-src/ into out_dir."""
+def copy_static(out_dir, only=None, course_id=None):
+    """Copy every hand-authored page from pages-src/ into out_dir.
+
+    Substitutes {{COURSE_ID}} with the active course's Canvas id so
+    static pages are portable across course shells. Pass course_id
+    explicitly (from class.yaml) or pass None to skip substitution.
+    """
     out = []
     if not PAGES_SRC.exists():
         return out
@@ -115,8 +120,13 @@ def copy_static(out_dir, only=None):
         if only and src.name != only:
             continue
         dest = out_dir / src.name
-        shutil.copy2(src, dest)
-        out.append((dest, src.stat().st_size))
+        if course_id is not None:
+            text = src.read_text(encoding="utf-8")
+            text = text.replace("{{COURSE_ID}}", str(course_id))
+            dest.write_text(text, encoding="utf-8")
+        else:
+            shutil.copy2(src, dest)
+        out.append((dest, dest.stat().st_size))
     return out
 
 
@@ -221,9 +231,11 @@ def main():
         return node
     context = resolve_strings(context, context)
 
+    cid = (context.get("course", {}) or {}).get("canvas", {}).get("course_id")
+
     produced = []
     produced += render_structural_with_post(env, context, args.out, only=args.only)
-    produced += copy_static(args.out, only=args.only)
+    produced += copy_static(args.out, only=args.only, course_id=cid)
 
     if not args.check:
         print(f"Rendered {len(produced)} page(s) to {args.out}:")

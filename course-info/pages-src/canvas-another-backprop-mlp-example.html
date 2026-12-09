@@ -18,7 +18,7 @@
 <p><br>
 I created a neural net with one hidden layer of three nodes to learn this data. My network has 13 weights. Here's a visual diagram of my network layout:<br>
 <br>
-<img src="/courses/38965/files/13764881/preview" style="max-width: 100%; height: auto; margin: 8px 0;" width="450" alt="Diagram" /><br>
+<img src="/courses/{{COURSE_ID}}/files/13764881/preview" style="max-width: 100%; height: auto; margin: 8px 0;" width="450" alt="Diagram" /><br>
 <br>
 In order to reproduce these results, you will need to use the same parameters (including initial weights) that I used. I used a <span style="font-style: italic">>learning rate</span> of <span style="font-weight: bold">>0.175</span>, and a <span style="font-style: italic">>momentum term</span> of <span style="font-weight: bold">>0.9</span>. The <span style="font-style: italic">>previous delta</span> for each weight is initialized to <span style="font-weight: bold">>0</span>. Below is a detailed log spew for the first three epochs. Typically you will want to shuffle the dataset before each epoch, but in order to make reproduceable results I just present them in the order in which they appear in the ARFF file. (If you want to produce exactly equivalent output so you can diff your results with mine, I use <span style="font-style: italic">>printf("%.14lg", value);</span> to print doubles.) The text in <span style="color: rgb(204, 0, 0)">>red</span> was done by hand, and shows how these values are computed.<br>
 <br>
@@ -1076,13 +1076,13 @@ w_0=0.44080746300472, w_1=0.15397042664146, w_2=0.17547619727644, w_3=0.17304025
 This dataset can be visualized as a 7x7 grid of pixels that form the letter "Y":<br>
 &#xA0;</p>
 <div style="margin-left: 40px;">
-<!-- --><img src="/courses/38965/files/13764883/preview" style="max-width: 100%; height: auto; margin: 8px 0;" width="210" height="210" alt="Diagram" />
+<!-- --><img src="/courses/{{COURSE_ID}}/files/13764883/preview" style="max-width: 100%; height: auto; margin: 8px 0;" width="210" height="210" alt="Diagram" />
 </div>
 <p><br>
 After training, you could use your neural net to interpolate sub-pixel values. If you want to give your neural net some extra testing, see if you can reproduce these images. The interpolated image is shown below after 0, 100, 200, ... epochs. Even though the training set lies within the range (-0.7, -0.7) to (0.7, 0.7), I interpolated from (-1, -1) to (1, 1) just to see how this neural net generalizes in areas where no training was performed.<br>
 &#xA0;</p>
 <div style="margin-left: 40px;">
-<!--  --><img src="/courses/38965/files/13764882/preview" style="max-width: 100%; height: auto; margin: 8px 0;" width="1000" height="528" alt="Diagram" />
+<!--  --><img src="/courses/{{COURSE_ID}}/files/13764882/preview" style="max-width: 100%; height: auto; margin: 8px 0;" width="1000" height="528" alt="Diagram" />
 </div>
 <p>If you prefer sharp edges instead of fuzzy edges, try changing the output attribute from continuous to nominal. (Just replace "continuous" with "{0, 1}" in attribute 3 of the ARFF file.)<br>
 <br>
@@ -1095,4 +1095,4 @@ Now that you're getting correct results, don't forget to:</p>
 &#xA0;</p>
 
 
-<p style="margin-top: 30px; margin-bottom: 30px;"><a href="/courses/38965/pages/lab-help" style="display: inline-block; background-color: #002E5D; color: #ffffff; padding: 12px 24px; border-radius: 4px; text-decoration: none; font-weight: bold;">&larr; Back to Lab Help</a></p>
+<p style="margin-top: 30px; margin-bottom: 30px;"><a href="/courses/{{COURSE_ID}}/pages/lab-help" style="display: inline-block; background-color: #002E5D; color: #ffffff; padding: 12px 24px; border-radius: 4px; text-decoration: none; font-weight: bold;">&larr; Back to Lab Help</a></p>

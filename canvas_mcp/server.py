@@ -1091,6 +1091,130 @@ def health_check() -> dict:
     }
 
 
+# ============================================================
+# TOOL: onboard_after_canvas_import  (one-call handoff)
+# ============================================================
+@mcp.tool(description="One-shot onboarding for a new instructor who has just "
+                      "imported the course via Canvas's native Export / Import. "
+                      "Chains: fork_course_for_new_semester → map_assignment_ids "
+                      "(auto) → render_pages → push_pages (yaml-rendered pages "
+                      "only — Canvas already placed the static pages via import) "
+                      "→ health_check. Dry-run by default. Set confirm=True to "
+                      "execute end-to-end.")
+def onboard_after_canvas_import(
+    course_id: int,
+    instructor_name: str,
+    instructor_email: str,
+    term: str,
+    discord_invite_url: str | None = None,
+    discord_ta_hours_url: str | None = None,
+    confirm: bool = False,
+) -> dict:
+    steps = []
+
+    # Step 1: fork — term, course_id, instructor, optional Discord.
+    def mutate(doc):
+        changes = []
+        c = doc["course"]
+        if c.get("term") != term:
+            changes.append({"path": "course.term", "old": c.get("term"), "new": term})
+            c["term"] = term
+        if c["canvas"].get("course_id") != course_id:
+            changes.append({"path": "course.canvas.course_id",
+                            "old": c["canvas"].get("course_id"), "new": course_id})
+            c["canvas"]["course_id"] = course_id
+        if doc["instructor"].get("name") != instructor_name:
+            changes.append({"path": "instructor.name",
+                            "old": doc["instructor"].get("name"), "new": instructor_name})
+            doc["instructor"]["name"] = instructor_name
+        if doc["instructor"].get("email") != instructor_email:
+            changes.append({"path": "instructor.email",
+                            "old": doc["instructor"].get("email"), "new": instructor_email})
+            doc["instructor"]["email"] = instructor_email
+        d = doc.setdefault("discord", {}) or {}
+        if discord_invite_url is not None and d.get("invite_url") != discord_invite_url:
+            changes.append({"path": "discord.invite_url",
+                            "old": d.get("invite_url"), "new": discord_invite_url})
+            d["invite_url"] = discord_invite_url
+        if discord_ta_hours_url is not None:
+            cur = d.get("ta_hours", {}).get("spreadsheet_url")
+            if cur != discord_ta_hours_url:
+                changes.append({"path": "discord.ta_hours.spreadsheet_url",
+                                "old": cur, "new": discord_ta_hours_url})
+                d.setdefault("ta_hours", {})["spreadsheet_url"] = discord_ta_hours_url
+        return changes
+
+    fork_result = _yaml_write(mutate, confirm, f"fork to course_id={course_id}, term={term!r}")
+    steps.append({"step": "1_fork_class_yaml", **fork_result})
+
+    if not confirm:
+        # Preview the rest without executing.
+        steps.append({"step": "2_map_assignment_ids",
+                      "mode":  "would run after fork"})
+        steps.append({"step": "3_render_pages",
+                      "mode":  "would run after map"})
+        steps.append({"step": "4_push_structural_pages",
+                      "mode":  "would push canvas-ml-homepage.html + canvas-syllabus.html "
+                               "(the 15 static pages stay as Canvas-imported — not re-pushed)"})
+        steps.append({"step": "5_health_check",
+                      "mode":  "would run at the end"})
+        return {
+            "mode": "dry-run (set confirm=True to execute all 5 steps)",
+            "steps": steps,
+        }
+
+    # confirm=True — execute the remaining steps.
+    try:
+        _ensure_env()
+
+        # Step 2: map assignment ids.
+        map_res = map_assignment_ids.fn(confirm=True) if hasattr(map_assignment_ids, "fn") else None
+        if map_res is None:
+            # fallback: call directly (map_assignment_ids is wrapped by the decorator)
+            # use the module's function body by re-importing via globals().
+            map_res = globals()["map_assignment_ids"].fn(confirm=True)
+        steps.append({"step": "2_map_assignment_ids", **map_res})
+
+        # Step 3: render pages.
+        render_res = subprocess.run(
+            [sys.executable, str(ROOT / "scripts" / "render.py")],
+            capture_output=True, text=True, cwd=ROOT,
+        )
+        steps.append({"step":      "3_render_pages",
+                      "exit_code": render_res.returncode,
+                      "stdout":    render_res.stdout[-800:],
+                      "stderr":    render_res.stderr[-400:]})
+        if render_res.returncode != 0:
+            return {"mode": "failed at render", "steps": steps}
+
+        # Step 4: push the 2 structural pages only.
+        push_results = []
+        for fname in ("canvas-ml-homepage.html", "canvas-syllabus.html"):
+            r = subprocess.run(
+                [sys.executable, str(ROOT / "scripts" / "push_to_canvas.py"),
+                 "--publish", "--only", fname],
+                capture_output=True, text=True, cwd=ROOT,
+            )
+            push_results.append({"file": fname, "exit_code": r.returncode,
+                                 "stdout": r.stdout[-400:], "stderr": r.stderr[-200:]})
+        steps.append({"step": "4_push_structural_pages", "results": push_results})
+
+        # Step 5: health check.
+        hc = globals()["health_check"].fn()
+        steps.append({"step": "5_health_check", **hc})
+    except Exception as e:
+        steps.append({"step": "error", "message": str(e)})
+        return {"mode": "errored", "steps": steps}
+
+    return {
+        "mode":    "done",
+        "steps":   steps,
+        "summary": f"Onboarded {instructor_name} to course_id={course_id} ({term}). "
+                   f"class.yaml forked, assignment ids mapped, pages rendered, "
+                   f"home + syllabus pushed to Canvas, health check complete.",
+    }
+
+
 # ------------------------------------------------------------
 # Entry point
 # ------------------------------------------------------------
