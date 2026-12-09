@@ -42,7 +42,8 @@ DOUBLE_ENCODED_ENTITY = re.compile(rb"&amp;([a-zA-Z]+|#\d+);")
 def fix_double_encoded_entities(data):
     return DOUBLE_ENCODED_ENTITY.sub(rb"&\1;", data)
 
-from push_to_canvas import HERE, ROOT, ENV_PATH, canvas_request, load_dotenv
+from push_to_canvas import HERE, ROOT, canvas_request
+from _common import load_env, add_course_arg, set_course_dir
 
 # Where the Learning Suite cartridge was unzipped. Set from --export-root at
 # runtime. Default assumes the archive sits outside the repo:
@@ -396,6 +397,7 @@ def import_one_quiz(args, quiz_id, quiz_folder, quiz_title, host, token, course_
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    add_course_arg(parser)
     parser.add_argument("--list", action="store_true", help="List available quizzes and exit.")
     parser.add_argument("--quiz", help="Quiz id (e.g. YNV1R5K) or a substring of the title.")
     parser.add_argument(
@@ -485,12 +487,8 @@ def main():
     if args.quiz and args.all:
         parser.error("--quiz and --all are mutually exclusive.")
 
-    load_dotenv(ENV_PATH)
-    host = os.environ.get("CANVAS_HOST")
-    course_id = os.environ.get("CANVAS_COURSE")
-    token = os.environ.get("CANVAS_TOKEN")
-    if not (host and course_id and token):
-        sys.exit("Missing CANVAS_HOST / CANVAS_COURSE / CANVAS_TOKEN. See README.md.")
+    set_course_dir(args.course)
+    host, course_id, token = load_env()
 
     if args.all:
         quizzes = [

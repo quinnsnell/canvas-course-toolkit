@@ -13,11 +13,12 @@ import argparse
 import sys
 import time
 
-from _common import load_env, api, active_student_ids, find_assignment
+from _common import load_env, api, active_student_ids, find_assignment, add_course_arg, set_course_dir
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    add_course_arg(parser)
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument('--assignment', help='Substring match on assignment name.')
     group.add_argument('--assignment-id', type=int, help='Numeric assignment id.')
@@ -29,6 +30,7 @@ def main():
                         help='Show what would happen without contacting Canvas for writes.')
     args = parser.parse_args()
 
+    set_course_dir(args.course)
     _, course, _ = load_env()
 
     assn = find_assignment(course, args.assignment or args.assignment_id)

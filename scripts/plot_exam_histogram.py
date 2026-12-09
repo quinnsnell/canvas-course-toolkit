@@ -23,7 +23,7 @@ import statistics
 import sys
 from pathlib import Path
 
-from _common import load_env, api, paginate
+from _common import load_env, api, paginate, add_course_arg, set_course_dir
 
 
 def find_assignment(course, name_sub):
@@ -142,6 +142,7 @@ def main():
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog='\n'.join(__doc__.splitlines()[2:]),
     )
+    add_course_arg(p)
     p.add_argument('--assignment', action='append', required=True,
                    help='Substring match on an assignment name. Repeat the flag '
                         'to combine multiple assignments into one total.')
@@ -153,6 +154,7 @@ def main():
                    help='Histogram bin width in raw score points (default: 2).')
     args = p.parse_args()
 
+    set_course_dir(args.course)
     _, course, _ = load_env()
 
     # Resolve all requested assignments

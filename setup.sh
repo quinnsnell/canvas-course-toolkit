@@ -63,13 +63,40 @@ else
 fi
 
 # ------------------------------------------------------------
-# 3. Canvas access token → .env
+# 3. Pick a course directory
 # ------------------------------------------------------------
 echo
-bold "3. Canvas access token"
-if [ -f .env ] && grep -q '^CANVAS_TOKEN=' .env && ! grep -q 'paste_your_token_here' .env; then
-    ok ".env already has a CANVAS_TOKEN — leaving it alone."
-    dim "  Edit .env by hand if you need to change the token."
+bold "3. Course directory"
+dim "Each course lives in its own directory OUTSIDE this public repo."
+dim "The toolkit reads from whichever path you give to --course."
+echo
+DEFAULT_COURSE_DIR="$HOME/classes/my-course/canvas-data"
+read -r -p "  Where should your course data live? [${DEFAULT_COURSE_DIR}] " COURSE_DIR
+COURSE_DIR="${COURSE_DIR:-$DEFAULT_COURSE_DIR}"
+COURSE_DIR="$(python3 -c "import os,sys; print(os.path.expanduser(sys.argv[1]))" "$COURSE_DIR")"
+
+if [ -f "$COURSE_DIR/class.yaml" ]; then
+    ok "Using existing course at $COURSE_DIR"
+else
+    mkdir -p "$COURSE_DIR"
+    EXAMPLE="$ROOT/course-info.examples/cs270"
+    if [ -d "$EXAMPLE" ]; then
+        cp -R "$EXAMPLE/." "$COURSE_DIR/"
+        ok "Seeded $COURSE_DIR from course-info.examples/cs270/"
+        warn "Edit $COURSE_DIR/class.yaml and replace every REPLACE_ME / 0 TODO."
+    else
+        warn "No example to seed from. Create $COURSE_DIR/class.yaml yourself."
+    fi
+fi
+
+# ------------------------------------------------------------
+# 4. Canvas access token → <course>/.env
+# ------------------------------------------------------------
+echo
+bold "4. Canvas access token"
+ENV_FILE="$COURSE_DIR/.env"
+if [ -f "$ENV_FILE" ] && grep -q '^CANVAS_TOKEN=' "$ENV_FILE" && ! grep -q 'paste_your_token_here' "$ENV_FILE"; then
+    ok "$ENV_FILE already has a CANVAS_TOKEN — leaving it alone."
 else
     dim "Generate one in Canvas: Account → Settings → + New Access Token."
     dim "Treat it like a password — one semester expiry is fine."
@@ -79,17 +106,17 @@ else
     if [ -z "$TOKEN" ]; then
         warn "No token entered. Skipping .env write."
     else
-        printf 'CANVAS_TOKEN=%s\n' "$TOKEN" > .env
-        chmod 600 .env
-        ok "Wrote .env (mode 600, git-ignored)"
+        printf 'CANVAS_TOKEN=%s\n' "$TOKEN" > "$ENV_FILE"
+        chmod 600 "$ENV_FILE"
+        ok "Wrote $ENV_FILE (mode 600)"
     fi
 fi
 
 # ------------------------------------------------------------
-# 4. Verify the server imports
+# 5. Verify the server imports
 # ------------------------------------------------------------
 echo
-bold "4. Verify the MCP server loads"
+bold "5. Verify the MCP server loads"
 if python3 -c "import sys; sys.path.insert(0, 'canvas_mcp'); import server" 2>/dev/null; then
     ok "canvas_mcp/server.py imports cleanly"
 else
@@ -99,50 +126,46 @@ else
 fi
 
 # ------------------------------------------------------------
-# 5. Claude Desktop config snippet
+# 6. Claude Desktop config snippet
 # ------------------------------------------------------------
 echo
-bold "5. Point Claude Desktop at this MCP server"
+bold "6. Point Claude Desktop at this MCP server"
 case "$(uname -s)" in
     Darwin*) CFG='~/Library/Application Support/Claude/claude_desktop_config.json' ;;
     *)       CFG='~/.config/Claude/claude_desktop_config.json or %APPDATA%\\Claude\\claude_desktop_config.json' ;;
 esac
+SERVER_NAME="canvas-$(basename "$(dirname "$COURSE_DIR")")"
 cat <<EOF
 
   Add this to the "mcpServers" section of:
       $CFG
 
   ───────────────────────────────────────────────────────────────
-  "canvas-$(basename "$(dirname "$ROOT")")": {
+  "$SERVER_NAME": {
     "command": "python3",
-    "args": ["$ROOT/canvas_mcp/server.py"]
+    "args": ["$ROOT/canvas_mcp/server.py"],
+    "env": { "COURSE_DIR": "$COURSE_DIR" }
   }
   ───────────────────────────────────────────────────────────────
 
   Restart Claude Desktop. The server should appear in the tool list.
+  For additional courses, add another server entry with its own
+  COURSE_DIR.
 
 EOF
 
 # ------------------------------------------------------------
-# 6. Next step for a taking-over instructor
+# 7. Next step for a taking-over instructor
 # ------------------------------------------------------------
-bold "6. Onboard this clone to your Canvas course"
-cat <<'EOF'
+bold "7. Smoke-test"
+cat <<EOF
 
-  If you just imported the original course via Canvas's native Export /
-  Import, open Claude Desktop and prompt:
+  From the toolkit directory:
 
-      "I just imported CS 270 from Quinn for Winter 2027.
-       My new course id is <X>. I'm <name> <<email>>.
-       Onboard me."
+      python3 scripts/list_assignments.py --course "$COURSE_DIR"
 
-  The agent will run onboard_after_canvas_import, which:
-     1. forks class.yaml (term, course_id, instructor)
-     2. maps your new Canvas assignment ids
-     3. re-renders the pages
-     4. pushes the 2 yaml-rendered pages (home + syllabus)
-     5. runs health_check
+  If you see your Canvas assignments listed, the wiring works.
 
-  Done. See README.md for the full walkthrough.
+  See README.md for the full walkthrough.
 
 EOF

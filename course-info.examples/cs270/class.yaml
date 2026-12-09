@@ -29,11 +29,10 @@ course:
     Much of the learning happens in the experimentation — running the models yourself, seeing where they break, and writing up what you found. This is an in-person class with discussion we do together, so plan on being here.
   canvas:
     host: "byu.instructure.com"
-    course_id: 38965
-
+    course_id: 0  # TODO: set to this course Canvas id
 instructor:
   name: "Quinn Snell"
-  email: "snell@cs.byu.edu"
+  email: "REPLACE_ME@example.edu"
   meeting_note: "Email to arrange a time to meet."
 
 tas:
@@ -155,7 +154,7 @@ exams:
 
 discord:
   description: "Our Discord community is the fastest way to get help. There is a channel for each lab and topic, and the TAs monitor them and post announcements. Ask in the right channel so the answer helps everyone, not just you. It is also a good place to compare performance results and check whether your solution is in the ballpark."
-  invite_url: "https://discord.gg/ZT7fbnw9d"
+  invite_url: "https://discord.gg/REPLACE_ME"
   server_name: "CS 270 Discord"
   join_prompt: "Click the button below to join the CS 270 Discord server. You will be prompted for an email address and password if you do not already have a Discord account."
   where_to_post:
@@ -169,7 +168,7 @@ discord:
     no_code_warning: "<strong>Do not post actual code or detailed pseudocode.</strong> High-level discussion, results, and concepts are what this server is for. Posting your implementation crosses into handing in other people's work — see the course policy on working together and AI use."
   ta_hours:
     intro: "The current TA hours are kept in a shared spreadsheet. Follow the instructions on that sheet when you need help."
-    spreadsheet_url: "https://docs.google.com/spreadsheets/d/1ZdKS7x_s3eLKWCohCvUyGgVHlWegH71sGtYiRIqWuFc/edit?usp=sharing"
+    spreadsheet_url: "https://docs.google.com/spreadsheets/d/REPLACE_ME"
     coverage_note: "Hours are staggered to give broad coverage, in person and over Zoom. If none of them work for you, message a TA on Discord to set up an appointment."
   before_you_ask:
     - "Do the reading and make a real attempt at understanding the problem. The question and the answer are both far more useful when you have."
@@ -194,12 +193,11 @@ other_resources:
 # rewrites this section by matching the symbolic titles against
 # the new Canvas shell's assignments.
 canvas_assignment_ids:
-  ai_policy_exam:         1473605
-  midterm_testing_center: 1473011
-  final:                  1473026
-  lab_late_days:          1473008
-  zybook_late_days:       1473009
-
+  ai_policy_exam:         0
+  midterm_testing_center: 0
+  final:                  0
+  lab_late_days:          0
+  zybook_late_days:       0
 # Institutional policy blocks. Empty means "inherit everything
 # from course.institution.boilerplate (= byu here)". To override
 # a specific block for this course, add it here with the same

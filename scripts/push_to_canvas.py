@@ -25,27 +25,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
-ROOT = HERE.parent                      # Canvas/
-COURSE_INFO = ROOT / "course-info"      # per-course data
-PAGES_DIR = COURSE_INFO / "pages"       # canvas-*.html — the push destination
-ENV_PATH = ROOT / ".env"                # .env lives at the repo root
-
-
-def load_dotenv(path):
-    """Populate os.environ from a KEY=value file. Does not overwrite existing vars."""
-    if not path.exists():
-        return
-    for raw in path.read_text(encoding="utf-8").splitlines():
-        line = raw.strip()
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-        key, _, val = line.partition("=")
-        key = key.strip()
-        val = val.strip()
-        if len(val) >= 2 and val[0] == val[-1] and val[0] in ("'", '"'):
-            val = val[1:-1]
-        os.environ.setdefault(key, val)
+from _common import load_env, add_course_arg, set_course_dir, get_course_dir
 
 # filename -> (Canvas page title, Canvas page URL slug)
 # Slugs must match what Canvas generates from the title (lowercase, dashes).
@@ -96,8 +76,8 @@ def verify(host, token, course_id):
     print(f"Connected to Canvas: '{course['name']}' (course id {course['id']})")
 
 
-def push_page(host, token, course_id, filename, title, slug, publish, dry_run):
-    src = PAGES_DIR / filename
+def push_page(host, token, course_id, filename, title, slug, publish, dry_run, pages_dir):
+    src = pages_dir / filename
     if not src.exists():
         sys.exit(f"File not found: {src}")
     body_html = src.read_text(encoding="utf-8")
@@ -131,6 +111,7 @@ def main():
     parser = argparse.ArgumentParser(
         description="Push Canvas HTML pages to a course. See README.md."
     )
+    add_course_arg(parser)
     parser.add_argument(
         "--only", metavar="FILE",
         help="Push only this file (default: all pages listed in PAGES)."
@@ -145,24 +126,9 @@ def main():
     )
     args = parser.parse_args()
 
-    load_dotenv(ENV_PATH)
-
-    host = os.environ.get("CANVAS_HOST")
-    course_id = os.environ.get("CANVAS_COURSE")
-    token = os.environ.get("CANVAS_TOKEN")
-    missing = [
-        name for name, val in (
-            ("CANVAS_HOST", host),
-            ("CANVAS_COURSE", course_id),
-            ("CANVAS_TOKEN", token),
-        ) if not val
-    ]
-    if missing:
-        sys.exit(
-            f"Missing environment variables: {', '.join(missing)}\n"
-            "Copy .env.example to .env and fill it in, or export them in the shell.\n"
-            "See README.md for setup."
-        )
+    set_course_dir(args.course)
+    host, course_id, token = load_env()
+    pages_dir = get_course_dir() / "pages"
 
     verify(host, token, course_id)
 
@@ -178,7 +144,7 @@ def main():
 
     for filename in files:
         title, slug = PAGES[filename]
-        push_page(host, token, course_id, filename, title, slug, args.publish, args.dry_run)
+        push_page(host, token, course_id, filename, title, slug, args.publish, args.dry_run, pages_dir)
 
     print("Done.")
 

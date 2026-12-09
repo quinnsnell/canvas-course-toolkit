@@ -39,12 +39,10 @@ try:
 except ImportError:
     sys.exit("ruamel.yaml is required. Run: python3 -m pip install --user ruamel.yaml")
 
+from _common import add_course_arg, set_course_dir, get_course_dir
+
 HERE          = Path(__file__).resolve().parent
 ROOT          = HERE.parent
-COURSE_INFO   = ROOT / "course-info"
-CLASS_YAML    = COURSE_INFO / "class.yaml"
-PAGES_SRC     = COURSE_INFO / "pages-src"
-PAGES_OUT     = COURSE_INFO / "pages"
 TEMPLATES_DIR = ROOT / "templates" / "pages"
 BOILERPLATE   = ROOT / "templates" / "boilerplate"
 
@@ -72,7 +70,7 @@ def load_yaml(path):
 
 def build_context():
     """Load class.yaml and merge the referenced boilerplate bundle."""
-    ctx = load_yaml(CLASS_YAML)
+    ctx = load_yaml(get_course_dir() / "class.yaml")
 
     # Merge institution boilerplate blocks.
     #   course.institution.boilerplate → slug
@@ -121,12 +119,13 @@ def _static_sources(course_slug=None):
     back to course-info.examples/<slug>/pages-src/ when a file isn't
     in the active directory."""
     seen = set()
-    if PAGES_SRC.exists():
-        for p in sorted(PAGES_SRC.glob("*.html")):
+    pages_src = get_course_dir() / "pages-src"
+    if pages_src.exists():
+        for p in sorted(pages_src.glob("*.html")):
             seen.add(p.name)
             yield p.name, p
     if course_slug:
-        fallback = EXAMPLES_ROOT / course_slug / "pages-src"
+        fallback = ROOT / "course-info.examples" / course_slug / "pages-src"
         if fallback.exists():
             for p in sorted(fallback.glob("*.html")):
                 if p.name not in seen:
@@ -173,16 +172,24 @@ def diff_against(out_dir, baseline_dir):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    p.add_argument("--out", type=Path, default=PAGES_OUT,
-                   help=f"Output directory (default: {PAGES_OUT}).")
+    add_course_arg(p)
+    p.add_argument("--out", type=Path, default=None,
+                   help="Output directory (default: <course_dir>/pages).")
     p.add_argument("--only", metavar="FILE",
                    help="Render/copy only this page (filename, not path).")
     p.add_argument("--check", action="store_true",
-                   help="Render to a temp dir and diff against course-info/pages/. Exit nonzero on any difference.")
+                   help="Render to a temp dir and diff against <course_dir>/pages/. Exit nonzero on any difference.")
     args = p.parse_args()
 
-    if not CLASS_YAML.exists():
-        sys.exit(f"Missing {CLASS_YAML}. Create one from templates/NEW-COURSE.md.")
+    set_course_dir(args.course)
+    course_dir = get_course_dir()
+    class_yaml = course_dir / "class.yaml"
+    pages_out  = course_dir / "pages"
+    if args.out is None:
+        args.out = pages_out
+
+    if not class_yaml.exists():
+        sys.exit(f"Missing {class_yaml}. Create one from templates/NEW-COURSE.md.")
 
     if args.check:
         import tempfile
@@ -273,9 +280,9 @@ def main():
         return
 
     # --check: diff against the live tree
-    mismatches = diff_against(args.out, PAGES_OUT)
+    mismatches = diff_against(args.out, pages_out)
     if not mismatches:
-        print("OK — rendered output matches course-info/pages/ byte-for-byte.")
+        print(f"OK — rendered output matches {pages_out} byte-for-byte.")
         shutil.rmtree(args.out)
         return
     print(f"MISMATCH — {len(mismatches)} file(s) differ:\n")

@@ -1,6 +1,11 @@
 # Credentials — Canvas personal access tokens are unscoped.
 .env
 
+# Per-course private data lives OUTSIDE this public repo (see README).
+# A legacy course-info/ directory next to the toolkit still works as a
+# fallback course dir, but it must never be committed.
+course-info/
+
 # Python bytecode
 __pycache__/
 *.pyc

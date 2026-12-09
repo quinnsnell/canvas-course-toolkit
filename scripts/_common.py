@@ -1,10 +1,15 @@
 """Shared helpers for the Canvas operations scripts.
 
+Course directory resolution (priority order):
+  1. `--course <path>` argument parsed by the script
+  2. `$COURSE_DIR` environment variable
+  3. `./course-info/` next to the toolkit (backward-compat; empty/absent is fine)
+
 Credential split:
-  - CANVAS_TOKEN comes from `../.env` (git-ignored; one secret).
-  - CANVAS_HOST and CANVAS_COURSE come from `../course-info/class.yaml`
-    (course.canvas.host and course.canvas.course_id) so one token
-    works for every course you clone this toolkit into.
+  - CANVAS_TOKEN comes from `<course_dir>/.env` (git-ignored; one secret
+    per course). Legacy `.env` at the toolkit root is still honored.
+  - CANVAS_HOST and CANVAS_COURSE come from `<course_dir>/class.yaml`
+    (course.canvas.host and course.canvas.course_id).
   - Shell environment variables still override either source.
 """
 import json
@@ -16,17 +21,62 @@ import urllib.request
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-ROOT = HERE.parent                      # Canvas/
-ENV_PATH = ROOT / '.env'
-CLASS_YAML = ROOT / 'course-info' / 'class.yaml'
+ROOT = HERE.parent                                # Canvas toolkit root
+LEGACY_COURSE_INFO = ROOT / 'course-info'         # pre-refactor location
+
+
+def set_course_dir(explicit=None):
+    """Resolve and lock in the course directory for this process.
+
+    Mutates $COURSE_DIR so later imports and subprocesses see the same
+    value. Returns the resolved Path.
+
+    Priority: explicit arg > $COURSE_DIR > legacy ./course-info/
+    """
+    if explicit:
+        cd = Path(explicit).expanduser().resolve()
+    elif os.environ.get('COURSE_DIR'):
+        cd = Path(os.environ['COURSE_DIR']).expanduser().resolve()
+    else:
+        cd = LEGACY_COURSE_INFO
+    os.environ['COURSE_DIR'] = str(cd)
+    return cd
+
+
+def get_course_dir():
+    """Return the resolved course directory. Call set_course_dir() first
+    if the script accepts --course; otherwise this falls back through
+    $COURSE_DIR → legacy ./course-info/."""
+    return set_course_dir()
+
+
+def class_yaml_path():
+    return get_course_dir() / 'class.yaml'
+
+
+def env_path():
+    """Prefer <course_dir>/.env; fall back to toolkit-root .env for
+    legacy single-course setups where the token lived next to the
+    toolkit itself."""
+    cand = get_course_dir() / '.env'
+    if cand.exists():
+        return cand
+    return ROOT / '.env'
+
+
+def add_course_arg(parser, help='Path to the course directory (class.yaml, .env, pages/).'):
+    """argparse helper — every script that touches a course should call
+    this and then set_course_dir(args.course) before load_env()."""
+    parser.add_argument('--course', metavar='PATH', help=help)
 
 
 def _load_dotenv():
-    """Populate os.environ from Canvas/.env (if present). Does not
+    """Populate os.environ from the resolved .env (if present). Does not
     overwrite variables already set in the shell."""
-    if not ENV_PATH.exists():
+    path = env_path()
+    if not path.exists():
         return
-    for raw in ENV_PATH.read_text(encoding='utf-8').splitlines():
+    for raw in path.read_text(encoding='utf-8').splitlines():
         line = raw.strip()
         if not line or line.startswith('#') or '=' not in line:
             continue
@@ -45,10 +95,11 @@ def _course_from_yaml():
     """Pull course.canvas.{host, course_id} from class.yaml without
     requiring a yaml library (regex-level extraction on known keys).
     Returns (host, course_id) or (None, None) if not found."""
-    if not CLASS_YAML.exists():
+    path = class_yaml_path()
+    if not path.exists():
         return None, None
     try:
-        text = CLASS_YAML.read_text(encoding='utf-8')
+        text = path.read_text(encoding='utf-8')
     except Exception:
         return None, None
     host_m = _YAML_HOST_RE.search(text)
@@ -60,13 +111,12 @@ def _course_from_yaml():
 def load_env():
     """Resolve (CANVAS_HOST, CANVAS_COURSE, CANVAS_TOKEN) from any of:
       1. Shell environment variables (highest priority)
-      2. Canvas/.env for CANVAS_TOKEN (and for CANVAS_HOST/COURSE in
+      2. <course_dir>/.env for CANVAS_TOKEN (and CANVAS_HOST/COURSE in
          legacy setups that still define them here)
-      3. course-info/class.yaml for CANVAS_HOST and CANVAS_COURSE
+      3. <course_dir>/class.yaml for CANVAS_HOST and CANVAS_COURSE
     Exits with a helpful error if CANVAS_TOKEN is missing.
     """
     _load_dotenv()
-    # Fill from class.yaml if env var still unset.
     if not os.environ.get('CANVAS_HOST') or not os.environ.get('CANVAS_COURSE'):
         yhost, ycid = _course_from_yaml()
         if yhost and not os.environ.get('CANVAS_HOST'):
@@ -77,13 +127,13 @@ def load_env():
     missing = [n for n in ('CANVAS_TOKEN',) if not os.environ.get(n)]
     if missing:
         sys.exit(
-            f'Missing {", ".join(missing)}. Copy {ENV_PATH.name}.example to '
-            f'{ENV_PATH.name} and paste your Canvas access token.'
+            f'Missing {", ".join(missing)}. Create {env_path()} and paste '
+            f'your Canvas access token, or export CANVAS_TOKEN.'
         )
     if not os.environ.get('CANVAS_HOST') or not os.environ.get('CANVAS_COURSE'):
         sys.exit(
             f'Missing CANVAS_HOST / CANVAS_COURSE. Set course.canvas.host and '
-            f'course.canvas.course_id in {CLASS_YAML.relative_to(ROOT.parent)}, '
+            f'course.canvas.course_id in {class_yaml_path()}, '
             f'or export them as shell variables.'
         )
     return os.environ['CANVAS_HOST'], os.environ['CANVAS_COURSE'], os.environ['CANVAS_TOKEN']
@@ -122,7 +172,6 @@ def paginate(path, host=None, token=None):
         for part in hdrs.get('Link', '').split(','):
             if 'rel="next"' in part:
                 next_path = part[part.find('<') + 1:part.find('>')]
-                # Strip leading https://.../api/v1 so api() can prepend it again
                 if '/api/v1' in next_path:
                     next_path = next_path.split('/api/v1', 1)[1]
                 break

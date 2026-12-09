@@ -32,7 +32,7 @@ Examples:
 import argparse
 from datetime import datetime, timedelta, timezone
 
-from _common import load_env, paginate, find_assignment
+from _common import load_env, paginate, find_assignment, add_course_arg, set_course_dir
 
 UTAH = timezone(timedelta(hours=-6))  # America/Denver — close enough for a readout
 
@@ -102,6 +102,7 @@ def main():
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog='\n'.join(__doc__.splitlines()[2:]),
     )
+    add_course_arg(parser)
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument('--assignment', help='Substring match on assignment name.')
     group.add_argument('--assignment-id', type=int, help='Numeric assignment id.')
@@ -117,6 +118,7 @@ def main():
                              '(usually only differs for real re-submits, not LTI).')
     args = parser.parse_args()
 
+    set_course_dir(args.course)
     _, course, _ = load_env()
 
     assn = find_assignment(course, args.assignment or args.assignment_id)

@@ -32,7 +32,7 @@ from collections import defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
 
-from _common import load_env, api, paginate
+from _common import load_env, api, paginate, add_course_arg, set_course_dir
 
 
 def parse_iso(s):
@@ -52,6 +52,7 @@ def main():
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog='\n'.join(__doc__.splitlines()[2:]),
     )
+    add_course_arg(p)
     p.add_argument('--overall-threshold',         type=float, default=70.0,
                    help='Overall course %% threshold (default: 70).')
     p.add_argument('--lab-threshold',             type=float, default=70.0,
@@ -72,6 +73,7 @@ def main():
                    help='Write the report to this file instead of stdout.')
     args = p.parse_args()
 
+    set_course_dir(args.course)
     _, course, _ = load_env()
     out = args.out.open('w') if args.out else sys.stdout
 

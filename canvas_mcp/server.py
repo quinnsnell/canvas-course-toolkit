@@ -38,16 +38,51 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 from mcp.server.mcpserver import MCPServer
 
-from _common import load_env, api, paginate, active_student_ids  # noqa: E402
+from _common import load_env, api, paginate, active_student_ids, get_course_dir, set_course_dir  # noqa: E402
 
 from ruamel.yaml import YAML  # noqa: E402
 
 # ------------------------------------------------------------
-# Paths
+# Paths — course directory is resolved per tool call from $COURSE_DIR
+# (set at server startup via the Claude Desktop config) or falls back
+# to the legacy course-info/ directory next to the toolkit.
 # ------------------------------------------------------------
-COURSE_INFO = ROOT / "course-info"
-CLASS_YAML  = COURSE_INFO / "class.yaml"
-PAGES_OUT   = COURSE_INFO / "pages"
+def _course_dir():
+    return get_course_dir()
+
+
+def _class_yaml():
+    return _course_dir() / "class.yaml"
+
+
+def _pages_out():
+    return _course_dir() / "pages"
+
+
+# Backward-compat aliases so existing references work transparently.
+# These re-resolve on each call because they're class-attribute wrappers
+# over Path objects that recompute via get_course_dir().
+class _LazyPath:
+    def __init__(self, resolver):
+        self._resolver = resolver
+    def __fspath__(self):
+        return str(self._resolver())
+    def __str__(self):
+        return str(self._resolver())
+    def __truediv__(self, other):
+        return self._resolver() / other
+    def exists(self):
+        return self._resolver().exists()
+    def read_text(self, **kw):
+        return self._resolver().read_text(**kw)
+    def write_text(self, text, **kw):
+        return self._resolver().write_text(text, **kw)
+    def relative_to(self, other):
+        return self._resolver().relative_to(other)
+
+COURSE_INFO = _LazyPath(_course_dir)
+CLASS_YAML  = _LazyPath(_class_yaml)
+PAGES_OUT   = _LazyPath(_pages_out)
 
 
 # ------------------------------------------------------------
@@ -55,7 +90,7 @@ PAGES_OUT   = COURSE_INFO / "pages"
 # ------------------------------------------------------------
 def _load_yaml() -> dict:
     yaml = YAML(typ="rt")
-    return yaml.load(CLASS_YAML.read_text(encoding="utf-8"))
+    return yaml.load(_class_yaml().read_text(encoding="utf-8"))
 
 
 def _course_id() -> str:

@@ -7,17 +7,29 @@ conversation: push HTML pages, create in-class quizzes, bulk-grade,
 merge external exam scores, plot grade histograms, and flag at-risk
 students — all from the yaml plus the Canvas REST API.
 
-The CS 270 instance in `course-info/` is kept as a working example.
-Everything in `scripts/`, `templates/`, and `canvas_mcp/` is generic:
-swap `course-info/class.yaml` for your course and the whole toolchain
-works for any Canvas course at any institution.
+The toolkit itself ships zero course-specific data. Your course lives
+in its own private directory next to the public clone, and every
+command takes a `--course <path>` so the same clone can drive any
+number of courses:
+
+```
+~/classes/
+├── canvas-course-toolkit/         ← this repo (public)
+├── cs270/
+│   └── canvas-data/               ← CS 270 private data (class.yaml, pages, .env)
+└── cs574/
+    └── canvas-data/               ← CS 574 private data
+```
+
+A scrubbed example (`course-info.examples/cs270/`) is committed as a
+copy-and-edit starter. Take it over as your own course data — the
+toolkit never reads it directly for a live push.
 
 See [`OPERATIONS.md`](OPERATIONS.md) for per-script reference,
-[`canvas_mcp/README.md`](canvas_mcp/README.md) for the 21-tool MCP
-server, [`templates/DESIGN-SYSTEM.md`](templates/DESIGN-SYSTEM.md) for
-the page design conventions, and
-[`HANDOFF.md`](HANDOFF.md) for the original Learning-Suite-to-Canvas
-design history.
+[`canvas_mcp/README.md`](canvas_mcp/README.md) for the MCP server,
+[`templates/DESIGN-SYSTEM.md`](templates/DESIGN-SYSTEM.md) for page
+design conventions, and [`HANDOFF.md`](HANDOFF.md) for the original
+Learning-Suite-to-Canvas design history.
 
 ## Repository
 
@@ -25,14 +37,16 @@ Live at **<https://github.com/quinnsnell/canvas-course-toolkit>** — public,
 MIT-licensed.
 
 ```bash
-git clone https://github.com/quinnsnell/canvas-course-toolkit.git Canvas
+cd ~/classes
+git clone https://github.com/quinnsnell/canvas-course-toolkit.git
 ```
 
 Fork to back up your own customizations:
 
 ```bash
 gh repo fork quinnsnell/canvas-course-toolkit --clone=false
-git clone https://github.com/<you>/canvas-course-toolkit.git Canvas
+cd ~/classes
+git clone https://github.com/<you>/canvas-course-toolkit.git
 ```
 
 Pull in future toolkit updates from upstream with:
@@ -42,8 +56,8 @@ git remote add upstream https://github.com/quinnsnell/canvas-course-toolkit.git
 git pull upstream main
 ```
 
-Your course's `course-info/class.yaml` and local `.env` stay in your
-fork; everything else merges cleanly.
+Your course data lives *outside* this repo (private); only toolkit
+code changes merge.
 
 ---
 
@@ -51,15 +65,14 @@ fork; everything else merges cleanly.
 
 Six steps, ~15 minutes.
 
-### 1. Fork and clone
+### 1. Fork and clone the toolkit
 
 ```bash
-# On GitHub: fork qsnell/canvas-course-toolkit → <you>/canvas-course-toolkit
+# On GitHub: fork quinnsnell/canvas-course-toolkit → <you>/canvas-course-toolkit
 
-# Then locally, into your course directory:
-cd ~/classes/<your-course>
-git clone git@github.com:<you>/canvas-course-toolkit.git Canvas
-cd Canvas
+cd ~/classes      # or anywhere you like — path is not special
+git clone git@github.com:<you>/canvas-course-toolkit.git
+cd canvas-course-toolkit
 ```
 
 ### 2. Install the Python dependencies
@@ -75,112 +88,91 @@ python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-### 3. Create your Canvas access token
+### 3. Create your course directory from the example
+
+```bash
+# wherever you like — this is your private, local-only course data
+mkdir -p ~/classes/<your-course>
+cp -r course-info.examples/cs270/* ~/classes/<your-course>/canvas-data/
+```
+
+Edit `~/classes/<your-course>/canvas-data/class.yaml` and replace every
+`REPLACE_ME` / `0  # TODO` with your course's real values
+(course_id, email, Discord URL, etc.).
+
+### 4. Create your Canvas access token + `.env`
 
 In Canvas: **Account → Settings → + New Access Token** (under "Approved
 Integrations"). Short expiry (one semester) is fine. Copy the token
 immediately — Canvas will not show it again.
 
-### 4. Create your `.env`
-
 ```bash
-cp .env.example .env
-# edit .env — paste your token into CANVAS_TOKEN
+echo "CANVAS_TOKEN=paste-token-here" > ~/classes/<your-course>/canvas-data/.env
+chmod 600 ~/classes/<your-course>/canvas-data/.env
 ```
 
-The token is the only secret. Course id and host live in `class.yaml`,
-not `.env`.
+Token is the only secret. Course id and host live in `class.yaml`.
 
-### 5. Point Claude Desktop (or ChatGPT Enterprise) at the MCP server
+### 5. Smoke-test
+
+```bash
+# from the toolkit clone:
+python3 scripts/list_assignments.py --course ~/classes/<your-course>/canvas-data
+```
+
+If you see your Canvas assignments listed, the wiring works.
+
+### 6. Point Claude Desktop (or ChatGPT Enterprise) at the MCP server
 
 Edit `~/Library/Application Support/Claude/claude_desktop_config.json`
 (macOS) or `%APPDATA%\Claude\claude_desktop_config.json` (Windows) and
-add an entry to `mcpServers`:
+add an entry to `mcpServers`. The `COURSE_DIR` env var tells the
+server which course to drive:
 
 ```json
 {
   "mcpServers": {
     "canvas-<yourcourse>": {
       "command": "python3",
-      "args": ["/Users/<you>/classes/<your-course>/Canvas/canvas_mcp/server.py"]
+      "args": ["/Users/<you>/classes/canvas-course-toolkit/canvas_mcp/server.py"],
+      "env": { "COURSE_DIR": "/Users/<you>/classes/<your-course>/canvas-data" }
     }
   }
 }
 ```
 
-Restart Claude Desktop so it loads the server. See
-[`canvas_mcp/README.md`](canvas_mcp/README.md) for the full tool
-catalog and ChatGPT Enterprise notes.
-
-### 6. One conversation to configure your course
-
-Open Claude Desktop and prompt the agent:
-
-> **If you're taking over the same course (e.g. CS 270) from the previous
-instructor:**
->
-> "I'm taking over CS 270 from Quinn. My Canvas course id is `45678`.
-> I'm Peter Killian <pkillian@byu.edu>. Fork the course for me."
-
-The agent runs, with your approval at each step:
-1. `fork_course_for_new_semester(canvas_course_id=45678, instructor_name='Peter Killian', instructor_email='pkillian@byu.edu', ...)` — dry-run diff → confirm
-2. `map_assignment_ids(confirm=True)` — resolves each symbolic name against your Canvas shell
-3. `render_pages` — rebuilds `course-info/pages/` from your updated yaml
-4. `push_pages(confirm=True, publish=True)` — deploys to your Canvas
-
-Then tweak anything you want differently from the previous instructor
-through further conversation: `set_grading_breakdown`, `set_discord`,
-`set_ai_policy`, `add_lab`, etc.
-
-> **If you're starting a different course from this toolkit:**
->
-> "Set up CS 345 Compilers for Fall 2027. Canvas course 42817. I'm
-> Jane Smith <jsmith@byu.edu>."
-
-The agent runs `start_new_course(...)` to reset `course-info/class.yaml`
-to a blank-but-valid skeleton for your course identity, then walks
-through each section (grading, late policy, AI policy, labs, exams,
-Discord) with `set_*`/`add_*` tool calls.
+To drive multiple courses, add one server entry per course (distinct
+`name` + `COURSE_DIR`). Restart Claude Desktop so it loads them.
 
 ### Troubleshooting
 
 - **`401 Unauthorized`** — token wrong, expired, or missing. Regenerate
-  in Canvas and update `.env`.
-- **`404 Not Found` on the course** — wrong course id in `class.yaml`.
-  Use `set_canvas(course_id=<correct>)` or edit `class.yaml` directly.
+  in Canvas and update `<course>/canvas-data/.env`.
+- **`404 Not Found` on the course** — wrong `course_id` in your
+  course's `class.yaml`.
 - **Claude Desktop doesn't see the tools** — check the path in
   `claude_desktop_config.json` is absolute and the Python at that path
-  can import `mcp`. Run `python3 /path/to/Canvas/canvas_mcp/server.py`
+  can import `mcp`. Run `python3 /path/to/canvas-course-toolkit/canvas_mcp/server.py`
   manually; it should print nothing and wait for input (stdio).
 
 ---
 
 ## Layout
 
+### Toolkit (public, this repo)
+
 ```
-Canvas/
+canvas-course-toolkit/
 ├── README.md, OPERATIONS.md, HANDOFF.md, LICENSE
-├── .env                              credentials (git-ignored)
-├── .env.example                      template for .env
 ├── .gitignore
 ├── requirements.txt                  Python dependencies
 │
-├── course-info/                      THE PER-COURSE DATA — the thing that varies
-│   ├── class.yaml                        structured course config (grading, late
-│   │                                     policy, AI policy, labs, exams, Discord,
-│   │                                     assignment-id mapping, BYU boilerplate
-│   │                                     reference, etc.) — machine-managed via
-│   │                                     the MCP server; do not hand-edit
-│   ├── pages-src/                        hand-authored HTML for pages that don't
-│   │                                     fit a template (exam study guide, lab
-│   │                                     help, discipline-specific examples)
-│   └── pages/                            build output: generated + copied HTML,
-│                                         pushed to Canvas by push_to_canvas.py
-│
-├── course-info.examples/             REFERENCE STATIC PAGES — per past course
-│   └── cs270/pages-src/                  example pages from CS 270; render.py
-│                                         reads these as a fallback when the
-│                                         active course-info/pages-src/ is empty
+├── course-info.examples/             SCRUBBED STARTER DATA — per past course
+│   └── cs270/
+│       ├── class.yaml                    fully-fleshed example with REPLACE_ME
+│       │                                 placeholders for sensitive fields
+│       └── pages-src/                    hand-authored Canvas HTML (already
+│                                         public on Canvas)
 │
 ├── templates/                        GENERIC SCAFFOLDING — shared across courses
 │   ├── DESIGN-SYSTEM.md                  palette, typography, Pope Tech conventions
@@ -192,10 +184,10 @@ Canvas/
 │   └── boilerplate/                      institutional policy block bundles
 │       └── byu.yaml                          4 verbatim BYU policy blocks
 │
-├── scripts/                          GENERIC SCRIPTS — all take --course from env
-│   ├── _common.py                        shared: load_env, api, paginate, ...
+├── scripts/                          GENERIC SCRIPTS — all take --course PATH
+│   ├── _common.py                        course-dir resolution, env, api helpers
 │   ├── render.py                         class.yaml + templates → pages/
-│   ├── push_to_canvas.py                 course-info/pages/ → Canvas
+│   ├── push_to_canvas.py                 <course>/pages/ → Canvas
 │   ├── push_quiz_to_canvas.py            Learning Suite quiz cartridge importer
 │   ├── fetch_page.py                     pull live page body
 │   ├── upload_file.py                    upload a file to Canvas Files
@@ -204,63 +196,60 @@ Canvas/
 │   ├── submission_history.py             per-student submission timeline
 │   ├── merge_testing_center.py           splice an external CSV into a gradebook export
 │   ├── plot_exam_histogram.py            histogram of scores
-│   └── at_risk_report.py                 flag struggling students
+│   ├── at_risk_report.py                 flag struggling students
+│   └── sync_example.py                   copy your live course → scrubbed example
 │
-├── canvas_mcp/                       THE MCP SERVER — 20 tools for AI agents
-│   ├── server.py                         Phase 2A/2B/2C tools, stdio transport
+├── canvas_mcp/                       THE MCP SERVER — tools for AI agents
+│   ├── server.py                         stdio transport; course via COURSE_DIR
 │   └── README.md                         tool catalog + Claude Desktop config
 │
 └── notebooks/
-    └── zybooks_time_analysis.ipynb
 ```
 
-## Setup reference
+### Course data (private, NOT in this repo)
 
-If you already walked through the "I'm a new instructor adopting this
-toolkit" section above, you're set up. This is the reference version.
+Each course has its own directory wherever you like, with this shape:
 
-### 1. Canvas access token
-
-In Canvas: **Account → Settings → New Access Token** (under "Approved
-Integrations").
-
-- Short expiration — a semester is fine.
-- Save it immediately; Canvas will not show it again.
-- Personal access tokens are **unscoped** — one token carries your full
-  Canvas privileges. Treat it like a password.
-
-### 2. `.env`
-
-```bash
-cp .env.example .env
-# edit .env — paste your token into CANVAS_TOKEN
+```
+~/classes/cs270/canvas-data/           (or anywhere — path is the --course arg)
+├── class.yaml                         structured course config
+├── .env                               CANVAS_TOKEN (chmod 600)
+├── pages-src/                         hand-authored HTML (optional — see fallback
+│                                      to course-info.examples/<slug>/pages-src/)
+└── pages/                             build output from scripts/render.py
 ```
 
-Only `CANVAS_TOKEN` lives in `.env`. Course id and host come from
-`course-info/class.yaml`. Every script auto-loads `.env` at the repo
-root; shell environment
-variables still win if you prefer that.
+Course data never leaves your machine. The toolkit's `.gitignore`
+blocks a legacy `course-info/` subdir from being accidentally
+committed if you keep one next to the clone.
 
 ## Common workflows
 
+Every script accepts `--course <path>`. You can also export
+`COURSE_DIR` once per shell to avoid repeating it. Examples below use
+the explicit flag for clarity.
+
 ```bash
 # List assignments (use this to look up ids for other scripts).
-python3 scripts/list_assignments.py
+python3 scripts/list_assignments.py --course ~/classes/cs270/canvas-data
 
 # Push all HTML pages to Canvas (idempotent).
-python3 scripts/push_to_canvas.py --dry-run
-python3 scripts/push_to_canvas.py --publish
+python3 scripts/push_to_canvas.py --course ~/classes/cs270/canvas-data --dry-run
+python3 scripts/push_to_canvas.py --course ~/classes/cs270/canvas-data --publish
 
 # Bulk-grade one assignment.
-python3 scripts/bulk_grade.py --assignment "Lab Late Days" --grade 4
+python3 scripts/bulk_grade.py --course ~/classes/cs270/canvas-data \
+    --assignment "Lab Late Days" --grade 4
 
 # Score histogram for the midterm written portion.
-python3 scripts/plot_exam_histogram.py \
+python3 scripts/plot_exam_histogram.py --course ~/classes/cs270/canvas-data \
     --assignment "Midterm - Written" --out midterm-written.png
 
 # Flag students struggling on grades / labs / zybooks / attendance.
-python3 scripts/at_risk_report.py --dry-run     # counts only
-python3 scripts/at_risk_report.py               # full report with names
+python3 scripts/at_risk_report.py --course ~/classes/cs270/canvas-data --dry-run
+
+# Driving a second course from the same toolkit:
+python3 scripts/list_assignments.py --course ~/classes/cs574/canvas-data
 ```
 
 Full per-script reference, including the Testing Center merge and

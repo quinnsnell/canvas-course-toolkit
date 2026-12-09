@@ -21,7 +21,7 @@ import urllib.request
 import uuid
 from pathlib import Path
 
-from _common import load_env, api
+from _common import load_env, api, add_course_arg, set_course_dir
 
 
 def multipart_body(params, filename, content_type, file_bytes):
@@ -42,6 +42,7 @@ def multipart_body(params, filename, content_type, file_bytes):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    add_course_arg(parser)
     parser.add_argument('path', help='Local file to upload.')
     parser.add_argument('--folder', default='',
                         help='Canvas folder path (e.g. "slides"). Empty = course-files root.')
@@ -50,6 +51,7 @@ def main():
                         help='Overwrite on filename collision (default: rename).')
     args = parser.parse_args()
 
+    set_course_dir(args.course)
     host, course, token = load_env()
 
     src = Path(args.path)

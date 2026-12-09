@@ -11,15 +11,17 @@ Examples:
 import argparse
 import sys
 
-from _common import load_env, api
+from _common import load_env, api, add_course_arg, set_course_dir
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    add_course_arg(parser)
     parser.add_argument('slug',
                         help='Canvas page slug, or "syllabus" for the syllabus body.')
     args = parser.parse_args()
 
+    set_course_dir(args.course)
     _, course, _ = load_env()
 
     if args.slug == 'syllabus':
