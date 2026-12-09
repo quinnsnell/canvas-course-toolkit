@@ -13,11 +13,37 @@ swap `course-info/class.yaml` for your course and the whole toolchain
 works for any Canvas course at any institution.
 
 See [`OPERATIONS.md`](OPERATIONS.md) for per-script reference,
-[`canvas_mcp/README.md`](canvas_mcp/README.md) for the 20-tool MCP
+[`canvas_mcp/README.md`](canvas_mcp/README.md) for the 21-tool MCP
 server, [`templates/DESIGN-SYSTEM.md`](templates/DESIGN-SYSTEM.md) for
 the page design conventions, and
 [`HANDOFF.md`](HANDOFF.md) for the original Learning-Suite-to-Canvas
 design history.
+
+## Repository
+
+Live at **<https://github.com/quinnsnell/canvas-course-toolkit>** — public,
+MIT-licensed.
+
+```bash
+git clone https://github.com/quinnsnell/canvas-course-toolkit.git Canvas
+```
+
+Fork to back up your own customizations:
+
+```bash
+gh repo fork quinnsnell/canvas-course-toolkit --clone=false
+git clone https://github.com/<you>/canvas-course-toolkit.git Canvas
+```
+
+Pull in future toolkit updates from upstream with:
+
+```bash
+git remote add upstream https://github.com/quinnsnell/canvas-course-toolkit.git
+git pull upstream main
+```
+
+Your course's `course-info/class.yaml` and local `.env` stay in your
+fork; everything else merges cleanly.
 
 ---
 
