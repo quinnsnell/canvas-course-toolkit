@@ -1,0 +1,25 @@
+# Credentials — Canvas personal access tokens are unscoped.
+.env
+
+# Python bytecode
+__pycache__/
+*.pyc
+
+# Student data / PII — Canvas gradebook exports and merge output
+# live in the course workspace, not in this repo.
+*_Grades-*.csv
+*-merged.csv
+*-merged.png
+Student Results - *.csv
+
+# Scratch / generated plots from the scripts
+/scratch/
+*.ipynb_checkpoints/
+
+# macOS
+.DS_Store
+**/.DS_Store
+
+# Editor
+.idea/
+.vscode/

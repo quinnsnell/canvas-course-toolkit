@@ -1,0 +1,127 @@
+<!-- ===================================================================
+     CANVAS SYLLABUS BODY — rendered from course-info/class.yaml.
+     Do not hand-edit the generated HTML in course-info/pages/; edit
+     this template and/or the yaml, then run scripts/render.py.
+
+     Section headings carry id="syl-..." anchors so home-page links
+     can jump directly to a section.
+     =================================================================== -->
+
+<div style="background-color: #002E5D; color: #ffffff; padding: 22px 26px; border-radius: 6px; margin-bottom: 20px;">
+<h1 style="color: #ffffff; margin: 0 0 6px 0; font-size: 1.7em; line-height: 1.2;">{{ course.code }} &mdash; {{ course.title }}</h1>
+<p style="color: #c3d3e4; margin: 0; font-size: 1.02em; line-height: 1.5;">Course syllabus and policies. See the <a href="/courses/{{ course.canvas.course_id }}/pages/course-home" style="color: #ffffff; text-decoration: underline;">Course Home</a> for the quick-reference index; this page has the full text.</p>
+</div>
+
+<p style="margin: 0 0 22px 0;">
+<a href="#syl-instructor" style="display: inline-block; background-color: #eef2f7; color: #002E5D; border: 1px solid #d8dee6; border-radius: 4px; padding: 8px 14px; margin-right: 6px; margin-bottom: 6px; text-decoration: none; font-weight: bold; font-size: 0.95em;">Instructor &amp; TAs &darr;</a>
+<a href="#syl-text" style="display: inline-block; background-color: #eef2f7; color: #002E5D; border: 1px solid #d8dee6; border-radius: 4px; padding: 8px 14px; margin-right: 6px; margin-bottom: 6px; text-decoration: none; font-weight: bold; font-size: 0.95em;">Text &darr;</a>
+<a href="#syl-grading" style="display: inline-block; background-color: #eef2f7; color: #002E5D; border: 1px solid #d8dee6; border-radius: 4px; padding: 8px 14px; margin-right: 6px; margin-bottom: 6px; text-decoration: none; font-weight: bold; font-size: 0.95em;">Grading &darr;</a>
+<a href="#syl-late-days" style="display: inline-block; background-color: #eef2f7; color: #002E5D; border: 1px solid #d8dee6; border-radius: 4px; padding: 8px 14px; margin-right: 6px; margin-bottom: 6px; text-decoration: none; font-weight: bold; font-size: 0.95em;">Late days &darr;</a>
+<a href="#syl-attendance" style="display: inline-block; background-color: #eef2f7; color: #002E5D; border: 1px solid #d8dee6; border-radius: 4px; padding: 8px 14px; margin-right: 6px; margin-bottom: 6px; text-decoration: none; font-weight: bold; font-size: 0.95em;">Attendance &darr;</a>
+<a href="#syl-ai-policy" style="display: inline-block; background-color: #eef2f7; color: #002E5D; border: 1px solid #d8dee6; border-radius: 4px; padding: 8px 14px; margin-right: 6px; margin-bottom: 6px; text-decoration: none; font-weight: bold; font-size: 0.95em;">AI policy &darr;</a>
+<a href="#syl-academic-honesty" style="display: inline-block; background-color: #eef2f7; color: #002E5D; border: 1px solid #d8dee6; border-radius: 4px; padding: 8px 14px; margin-right: 6px; margin-bottom: 6px; text-decoration: none; font-weight: bold; font-size: 0.95em;">Working together &darr;</a>
+<a href="#syl-exams" style="display: inline-block; background-color: #eef2f7; color: #002E5D; border: 1px solid #d8dee6; border-radius: 4px; padding: 8px 14px; margin-right: 6px; margin-bottom: 6px; text-decoration: none; font-weight: bold; font-size: 0.95em;">Exams &darr;</a>
+<a href="#syl-appealing-grades" style="display: inline-block; background-color: #eef2f7; color: #002E5D; border: 1px solid #d8dee6; border-radius: 4px; padding: 8px 14px; margin-right: 6px; margin-bottom: 6px; text-decoration: none; font-weight: bold; font-size: 0.95em;">Appealing grades &darr;</a>
+<a href="#syl-discord" style="display: inline-block; background-color: #eef2f7; color: #002E5D; border: 1px solid #d8dee6; border-radius: 4px; padding: 8px 14px; margin-right: 6px; margin-bottom: 6px; text-decoration: none; font-weight: bold; font-size: 0.95em;">Discord &amp; help &darr;</a>
+<a href="#syl-byu-policies" style="display: inline-block; background-color: #eef2f7; color: #002E5D; border: 1px solid #d8dee6; border-radius: 4px; padding: 8px 14px; margin-right: 6px; margin-bottom: 6px; text-decoration: none; font-weight: bold; font-size: 0.95em;">{{ course.institution.name }} policies &darr;</a>
+</p>
+
+<!-- ==================== DESCRIPTION ==================== -->
+<h2 style="color: #002E5D; border-bottom: 2px solid #002E5D; padding-bottom: 6px; margin-top: 22px; margin-bottom: 12px; font-size: 1.35em;">Course description</h2>
+{% for para in course.description.strip().split("\n\n") -%}
+<p style="line-height: 1.7; color: #2b3440;">{{ para | replace("\n", " ") }}</p>
+{% endfor %}
+<!-- ==================== INSTRUCTOR ==================== -->
+<h2 id="syl-instructor" style="color: #002E5D; border-bottom: 2px solid #002E5D; padding-bottom: 6px; margin-top: 30px; margin-bottom: 12px; font-size: 1.35em;">Instructor &amp; TAs</h2>
+<p style="line-height: 1.7; color: #2b3440;"><strong>Instructor:</strong> {{ instructor.name }} &mdash; <a href="mailto:{{ instructor.email }}">{{ instructor.email }}</a>. {{ instructor.meeting_note }}</p>
+<p style="line-height: 1.7; color: #2b3440;"><strong>TAs:</strong> {{ tas.reference | replace("Discord and TAs page", '<a href="/courses/' ~ course.canvas.course_id ~ '/pages/discord-and-tas">Discord and TAs</a> page') }}</p>
+<p style="line-height: 1.7; color: #2b3440;">{{ tas.grading_note }}</p>
+
+<!-- ==================== TEXT ==================== -->
+<h2 id="syl-text" style="color: #002E5D; border-bottom: 2px solid #002E5D; padding-bottom: 6px; margin-top: 30px; margin-bottom: 12px; font-size: 1.35em;">Text</h2>
+<p style="line-height: 1.7; color: #2b3440;">{{ text.description }}</p>
+<div style="background-color: #fdf6e3; border: 1px solid #e8d9a8; border-left: 5px solid #c99700; border-radius: 4px; padding: 14px 18px; margin: 12px 0;">
+<p style="margin: 0 0 6px 0; font-weight: bold; color: #6b5200;">{{ text.registration_warning.title }}</p>
+<p style="margin: 0; line-height: 1.7; color: #4a4130;">{{ text.registration_warning.body }}</p>
+</div>
+<div style="background-color: #fdf6e3; border-left: 4px solid #c99700; border-radius: 3px; padding: 12px 16px; margin: 10px 0;">
+<p style="margin: 0; line-height: 1.7; color: #4a4130;"><strong>{{ text.partial_submission_warning.label }}.</strong> {{ text.partial_submission_warning.body }}</p>
+</div>
+
+<!-- ==================== GRADING ==================== -->
+<h2 id="syl-grading" style="color: #002E5D; border-bottom: 2px solid #002E5D; padding-bottom: 6px; margin-top: 30px; margin-bottom: 12px; font-size: 1.35em;">Grading</h2>
+<table style="width: 100%; max-width: 500px; margin: 0 0 6px 0;"><caption style="position: absolute; left: -10000px;">Grade breakdown by assignment category</caption>
+<tbody>
+{%- for cat in grading.categories %}
+<tr><th scope="row" style="padding: 7px 10px 7px 0; border-bottom: 1px solid #e4e8ee; color: #2b3440;">{{ cat.name }}{% if cat.sub_syllabus %}<br/><span style="color: #5a6675; font-size: 0.9em;">{{ cat.sub_syllabus }}</span>{% elif cat.sub %}<br/><span style="color: #5a6675; font-size: 0.9em;">{{ cat.sub }}</span>{% endif %}</th><td style="padding: 7px 0; border-bottom: 1px solid #e4e8ee; text-align: right; font-weight: bold; color: #002E5D;">{{ cat.weight }}%</td></tr>
+{%- endfor %}
+</tbody>
+</table>
+<p style="line-height: 1.7; color: #2b3440;">{{ grading.grade_scale_note }}</p>
+
+<!-- ==================== LATE DAYS ==================== -->
+<h2 id="syl-late-days" style="color: #002E5D; border-bottom: 2px solid #002E5D; padding-bottom: 6px; margin-top: 30px; margin-bottom: 12px; font-size: 1.35em;">Late days</h2>
+<ul style="margin: 0; padding-left: 22px; line-height: 1.8; color: #2b3440;">
+{%- for item in late_policy["items"] %}
+<li>{{ item }}</li>
+{%- endfor %}
+</ul>
+<p style="line-height: 1.7; color: #2b3440; margin-top: 14px;">{{ late_policy.closing_note }}</p>
+
+<!-- ==================== ATTENDANCE ==================== -->
+<h2 id="syl-attendance" style="color: #002E5D; border-bottom: 2px solid #002E5D; padding-bottom: 6px; margin-top: 30px; margin-bottom: 12px; font-size: 1.35em;">Attendance &amp; in-class quizzes</h2>
+<p style="line-height: 1.7; color: #2b3440;">{{ attendance.policy }}</p>
+<p style="line-height: 1.7; color: #2b3440;">{{ attendance.recording_note }}</p>
+
+<!-- ==================== AI POLICY ==================== -->
+<h2 id="syl-ai-policy" style="color: #002E5D; border-bottom: 2px solid #002E5D; padding-bottom: 6px; margin-top: 30px; margin-bottom: 12px; font-size: 1.35em;">Using AI in this class</h2>
+<p style="line-height: 1.7; color: #2b3440;">{{ ai_policy.framing }}</p>
+
+<h4 style="margin: 16px 0 6px 0; color: #2f6b3a; font-size: 0.93em; font-weight: bold; text-transform: uppercase; letter-spacing: 0.04em;">Fine</h4>
+<ul style="margin: 0; padding-left: 22px; line-height: 1.8; color: #2b3440;">
+{%- for item in ai_policy.fine %}
+<li>{{ item }}</li>
+{%- endfor %}
+</ul>
+
+<h4 style="margin: 16px 0 6px 0; color: #9c2c2c; font-size: 0.93em; font-weight: bold; text-transform: uppercase; letter-spacing: 0.04em;">Not fine</h4>
+<ul style="margin: 0; padding-left: 22px; line-height: 1.8; color: #2b3440;">
+{%- for item in ai_policy.not_fine %}
+<li>{{ item }}</li>
+{%- endfor %}
+</ul>
+<p style="line-height: 1.7; color: #2b3440; margin-top: 16px;">{{ ai_policy.exam_note }}</p>
+
+<!-- ==================== ACADEMIC HONESTY ==================== -->
+<h2 id="syl-academic-honesty" style="color: #002E5D; border-bottom: 2px solid #002E5D; padding-bottom: 6px; margin-top: 30px; margin-bottom: 12px; font-size: 1.35em;">Working together &amp; academic honesty</h2>
+<p style="line-height: 1.7; color: #2b3440;">{{ academic_honesty.collaboration }}</p>
+<p style="line-height: 1.7; color: #2b3440;">{{ academic_honesty.consequences }}</p>
+
+<!-- ==================== EXAMS ==================== -->
+<h2 id="syl-exams" style="color: #002E5D; border-bottom: 2px solid #002E5D; padding-bottom: 6px; margin-top: 30px; margin-bottom: 12px; font-size: 1.35em;">Exams</h2>
+<p style="line-height: 1.7; color: #2b3440;">The midterm and final are taken in the <a href="{{ exams.testing_center_url }}">BYU Testing Center</a>. Both use multiple choice and written problems that test your understanding of the machine learning models and the issues we cover in class. If you put in the effort on the reading, the class discussion, and the labs, you should do well.</p>
+<p style="line-height: 1.7; color: #2b3440;">Study guides for both exams are on the <a href="/courses/{{ course.canvas.course_id }}/pages/exam-study-guides">Exam Study Guides</a> page. Read them before you start studying.</p>
+<p style="line-height: 1.7; color: #2b3440;">The <a href="/courses/{{ course.canvas.course_id }}/assignments/{{ canvas_assignment_ids.ai_policy_exam }}">AI Policy Exam</a> is a separate short Canvas quiz taken online early in the semester (see the <a href="#syl-ai-policy">AI policy</a> section).</p>
+
+<!-- ==================== APPEALING GRADES ==================== -->
+<h2 id="syl-appealing-grades" style="color: #002E5D; border-bottom: 2px solid #002E5D; padding-bottom: 6px; margin-top: 30px; margin-bottom: 12px; font-size: 1.35em;">Appealing a grade</h2>
+<p style="line-height: 1.7; color: #2b3440;">{{ appealing_grades }}</p>
+
+<!-- ==================== DISCORD ==================== -->
+<h2 id="syl-discord" style="color: #002E5D; border-bottom: 2px solid #002E5D; padding-bottom: 6px; margin-top: 30px; margin-bottom: 12px; font-size: 1.35em;">Discord &amp; getting help</h2>
+<p style="line-height: 1.7; color: #2b3440;">The class Discord is the fastest way to get help. There is a channel for each lab and topic, and the TAs monitor them and post announcements. Ask in the right channel so the answer helps everyone.</p>
+<p style="line-height: 1.7; color: #2b3440;">Full details, invite link, and TA hours are on the <a href="/courses/{{ course.canvas.course_id }}/pages/discord-and-tas">Discord and TAs</a> page. Lab-specific help lives on the <a href="/courses/{{ course.canvas.course_id }}/pages/lab-help">Lab Help</a> page.</p>
+
+<!-- ==================== {{ course.institution.name | upper }} POLICIES ==================== -->
+<h2 id="syl-byu-policies" style="color: #002E5D; border-bottom: 2px solid #002E5D; padding-bottom: 6px; margin-top: 30px; margin-bottom: 12px; font-size: 1.35em;">University policies</h2>
+<p style="line-height: 1.7; color: #5a6675; margin-top: 0; margin-bottom: 14px; font-size: 0.95em;">Standard {{ course.institution.name }} policy statements. Click any heading to read the full text.</p>
+
+{% for block in institution_policies_merged -%}
+<details style="margin-bottom: 8px; border: 1px solid #d8dee6; border-left: 5px solid #002E5D; border-radius: 4px; background-color: #ffffff;">
+<summary style="cursor: pointer; padding: 12px 15px; font-size: 1.02em; font-weight: bold; color: #002E5D; background-color: #eef2f7;"><h3 style="display: inline; margin: 0; padding: 0; font-size: inherit; color: inherit; font-weight: inherit;">{{ block.title }}</h3></summary>
+<div style="padding: 6px 20px 14px 20px;">
+{{ block.body }}</div>
+</details>
+{% if not loop.last %}
+{% endif -%}
+{%- endfor %}

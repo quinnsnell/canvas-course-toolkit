@@ -1,0 +1,217 @@
+# ============================================================
+# class.yaml — Structured data for one Canvas course.
+# Consumed by scripts/render.py to generate the structural
+# pages (home, syllabus, discord-tas) and by the Canvas MCP
+# server as the source of truth about the course.
+#
+# Edit this file and re-run `python3 scripts/render.py` to
+# rebuild course-info/pages/.
+#
+# For a new course, copy this file as a starter, change the
+# fields that vary per instance (course.canvas.course_id,
+# term, instructor, TAs, Discord, Testing Center exam ids),
+# and leave the rest of the content (grading, AI policy,
+# labs, exam framing, boilerplate reference) in place unless
+# you deliberately want to change it.
+# ============================================================
+
+course:
+  code: "CS 270"
+  title: "Introduction to Machine Learning"
+  institution:
+    name: "BYU"
+    boilerplate: "byu"            # pulls templates/boilerplate/byu.yaml
+  term: "Fall 2026"
+  tagline: "Learn how machines learn from data — the philosophy, the models, and the practice."
+  description: |
+    This course introduces the philosophy, utility, and models of machine learning so that you come away understanding its basic concepts and its real issues. You will work with current machine learning tools on real data and finish the semester prepared to apply machine learning approaches to actual problems.
+
+    Much of the learning happens in the experimentation — running the models yourself, seeing where they break, and writing up what you found. This is an in-person class with discussion we do together, so plan on being here.
+  canvas:
+    host: "byu.instructure.com"
+    course_id: 38965
+
+instructor:
+  name: "Quinn Snell"
+  email: "snell@cs.byu.edu"
+  meeting_note: "Email to arrange a time to meet."
+
+tas:
+  reference: "see the Discord and TAs page for names, hours, and how to reach each one."
+  grading_note: "Grading is done by the TAs, so grading questions and grade appeals go to them first. Bring general class-topic questions, grad school questions, and life questions to the instructor."
+
+topics:
+  - "Neural Networks"
+  - "Decision Trees"
+  - "Nearest Neighbor"
+  - "Data Mining"
+  - "Feature Selection"
+  - "Clustering"
+  - "Ensembles"
+  - "Deep Learning"
+
+text:
+  name: "zyBooks"
+  description: "We use zyBooks. Weekly reading, exercises, and short programming labs are assigned there and count toward your grade."
+  registration_warning:
+    title: "How to register for zyBooks"
+    body: "Click on a zyBooks assignment inside this Canvas course. <strong>Do not</strong> click a textbook link and <strong>do not</strong> go to the zyBooks website first — registering that way will not link your work to this course."
+  partial_submission_warning:
+    label: "Partial submissions"
+    body: "If you start an assignment and complete only part of it, a grade posts for what you have done. Finishing the rest after the due date is marked late and costs a late day. Be careful."
+  homework_framing: "The homework for this class is the zyBooks exercises and the zyBooks labs. The zyBooks labs are short programming exercises that build basic familiarity with the Python functions implementing each chapter's algorithms. You are required to do all exercises and labs in every chapter."
+
+grading:
+  categories:
+    - { name: "Labs", weight: 30 }
+    - name: "Exams"
+      weight: 40
+      sub_home:     "AI exam 2% · midterm 19% · final 19%"
+      sub_syllabus: "AI Policy exam about 2% · midterm 19% · final 19%"
+    - { name: "zyBooks", weight: 25, canvas_group_name: "Zybooks" }
+    - { name: "In-class quizzes", weight: 5, canvas_group_name: "Quiz" }
+  grade_scale_note: "Check your Canvas <strong>Grades</strong> regularly to make sure your work has been graded. The letter-grade scale is standard. Please do not ask to have a grade moved up because you were close."
+
+# Canvas assignment-group weights, in a map keyed by Canvas group name.
+# Cross-checked by MCP's audit_canvas_vs_yaml against both
+# grading.categories[*].weight above AND the live Canvas state.
+canvas_assignment_groups:
+  Labs:            30
+  Exams:           40
+  Zybooks:         25
+  Quiz:            5
+  "Extra Credit":  1
+
+late_policy:
+  items:
+    - "<strong>4 late days for labs</strong> across the whole semester. Once they are gone, late labs receive zero credit."
+    - "<strong>4 separate late days for zyBooks.</strong> These do not come out of your lab allotment."
+    - "<strong>1% extra credit</strong> for the course if you use none of them. Tracking them is your responsibility; the TAs may be a little behind."
+    - "Nothing can be accepted after the last day of class instruction."
+    - "For extremely unusual circumstances such as long-term illness, talk to the instructor. This should be rare."
+  closing_note: "Late-day usage is visible in Canvas <strong>Grades</strong>."
+
+attendance:
+  policy:          "Attendance is not taken directly, but short Canvas quizzes are given during class and are only available then, using a password announced in class. Please do not share passwords with people who are not present."
+  home_policy:     "Attendance is not taken directly, but short quizzes are given during class and are only available then, using a password announced in class. Please do not share passwords with people who are not present."
+  recording_note: "There is no live Zoom and no recordings. We cover concepts in class that are not in the book, so if you are absent it is your responsibility to get the material — the readings and slides are posted, and you can ask classmates, the TAs, or the instructor."
+
+ai_policy:
+  framing: "In industry there are many times when using AI to generate code is appropriate. In this class it is not, because your understanding of the models and your ability to write your own code and your own analysis is exactly what is being developed and graded."
+  fine:
+    - "Asking an AI to explain a basic topic you are stuck on, the way you might use Stack Overflow or a TA."
+    - "Asking about Python syntax or what an error message means."
+  not_fine:
+    - "Generating any part of what you hand in and representing it as your own work."
+    - "Having AI produce the main substance, then editing it to look more like something you wrote."
+    - "Having AI polish your writing in the discussion boxes. Use your own words — we are not grading on prose."
+    - "Having AI write your code comments. Writing them yourself is how you learn."
+    - "Having AI create your outline or pseudocode. That step is the clearest demonstration that you actually understand the algorithm, so it needs to be yours."
+  exam_note: "The <a href=\"/courses/{{ course.canvas.course_id }}/assignments/{{ canvas_assignment_ids.ai_policy_exam }}\">AI Policy Exam</a> on Canvas confirms that you have read and understood this policy. It counts about 2% of your grade and can be retaken until you have it right."
+  people_extension: "The same standard applies to working with classmates. Discussing homework and labs and comparing results and conclusions is encouraged. Handing in a copy or an edited version of someone else's work is not. When you start writing the actual thing to be graded, it must be your own. Cheating means failing the course and a report to the Honor Code Office. It is a line that takes judgment — if you are unsure about a situation, just ask."
+
+academic_honesty:
+  collaboration: "The same line that applies to AI applies to people. Discussing homework and labs with classmates and comparing results and conclusions is encouraged. Handing in a copy or an edited version of someone else's work is not. When you start writing the actual thing to be graded, it must be your own."
+  consequences: "Cheating means failing the course and a report to the Honor Code Office. It is a line that takes judgment — if you are unsure about a situation, just ask."
+
+appealing_grades: "Appealing starts with you: work out why you received the score you did, and make sure you have a real reason to appeal. If you still think a mistake was made, calmly discuss it with the TA who graded the assignment. Do not wait until the end of the semester — appeals during finals week are often too late to fix."
+
+welcome_start_here:
+  title: "Start here — first week checklist"
+  items:
+    - "<strong>Register for zyBooks by clicking a zyBooks assignment in this course.</strong> Do not click the textbook links and do not go to the zyBooks site first — registering that way will not connect your work to this course."
+    - "<a href=\"/courses/{{ course.canvas.course_id }}/pages/discord-and-tas\" style=\"color: #6b5200;\">Join the course Discord</a> and say hello in <strong>#general</strong>."
+    - "Read the syllabus, especially the sections on AI use and late days."
+    - "Take the <a href=\"/courses/{{ course.canvas.course_id }}/assignments/{{ canvas_assignment_ids.ai_policy_exam }}\" style=\"color: #6b5200;\">AI Policy Exam</a> — short online quiz, about 2% of your grade."
+
+labs:
+  framing: "For most of the models we study in depth there is a lab where you experiment with the model on different learning tasks. Much of the learning in this class comes from that experimentation and analysis — the labs are how you master the models and see the real issues in designing machine learning solutions."
+  items:
+    - name:   "k-Nearest Neighbor"
+      github: "https://github.com/BYU-CS-472/CS472/blob/master/KNN%20Lab.ipynb"
+      colab:  "https://colab.research.google.com/github/BYU-CS-472/CS472/blob/master/KNN%20Lab.ipynb"
+    - name:   "Decision Tree"
+      github: "https://github.com/BYU-CS-472/CS472/blob/master/Decision%20Tree%20Lab.ipynb"
+      colab:  "https://colab.research.google.com/github/BYU-CS-472/CS472/blob/master/Decision%20Tree%20Lab.ipynb"
+    - name:   "Neural Networks"
+      github: "https://github.com/BYU-CS-472/CS472/blob/master/Backpropagation%20Lab.ipynb"
+      colab:  "https://colab.research.google.com/github/BYU-CS-472/CS472/blob/master/Backpropagation%20Lab.ipynb"
+    - name:   "Clustering"
+      github: "https://github.com/BYU-CS-472/CS472/blob/master/Clustering_Lab.ipynb"
+      colab:  "https://colab.research.google.com/github/BYU-CS-472/CS472/blob/master/Clustering_Lab.ipynb"
+  tools:
+    - { name: "scikit-learn documentation", url: "https://scikit-learn.org/stable/index.html", note: "the Python toolkit we use, widely used by real practitioners" }
+    - { name: "Tutorial notebook",          url: "https://github.com/BYU-CS-472/CS472/blob/master/Tutorial.ipynb", note: "Python setup, loading data, plotting, and ARFF files" }
+    - { name: "GitHub repository",          url: "https://github.com/BYU-CS-472/CS472", note: "all lab scaffolds and supporting resources" }
+  closing_note: "Start early. Bugs make the time required unpredictable, and you only have 4 late days for the entire semester."
+
+exams:
+  framing: "The midterm and final are taken in the Testing Center. Both use multiple choice and written problems that test your understanding of the machine learning models and the issues we cover in class. If you put in the effort on the reading, the class discussion, and the labs, you should do well."
+  testing_center_url: "https://testing.byu.edu/"
+  study_guide_intro: "Study guides for both exams are on the Exam Study Guides page. Read them before you start studying."
+  items:
+    - { name: "Midterm", location: "Testing Center", weight_pct: 19, cumulative: false, anchor: "midterm" }
+    - { name: "Final",   location: "Testing Center", weight_pct: 19, cumulative: true,  anchor: "final"   }
+
+discord:
+  description: "Our Discord community is the fastest way to get help. There is a channel for each lab and topic, and the TAs monitor them and post announcements. Ask in the right channel so the answer helps everyone, not just you. It is also a good place to compare performance results and check whether your solution is in the ballpark."
+  invite_url: "https://discord.gg/ZT7fbnw9d"
+  server_name: "CS 270 Discord"
+  join_prompt: "Click the button below to join the CS 270 Discord server. You will be prompted for an email address and password if you do not already have a Discord account."
+  where_to_post:
+    framing: "There is a channel for every project and homework in the class, so that all the discussion of one assignment sits in one place. Post in the channel for the assignment you are asking about — that way the whole class benefits from the answer, and the TAs do not answer the same question fifteen times."
+    channels:
+      - { channel: "Project or homework channel", purpose: "Anything about that specific assignment" }
+      - { channel: "#general",                    purpose: "General class questions, Discord questions, ML toolkit questions, and exam questions" }
+      - { channel: "Direct message",              purpose: "Only when you need one specific TA. Everything else belongs in a channel." }
+    check_first: "<strong>Check the channel before you post.</strong> Your question has very likely been asked already, and reading the existing answer is faster than waiting for a new one."
+    also_for: "Discord is also a good place to compare performance results, so you can see whether your solution is in the ballpark, and to discuss high-level algorithmic issues."
+    no_code_warning: "<strong>Do not post actual code or detailed pseudocode.</strong> High-level discussion, results, and concepts are what this server is for. Posting your implementation crosses into handing in other people's work — see the course policy on working together and AI use."
+  ta_hours:
+    intro: "The current TA hours are kept in a shared spreadsheet. Follow the instructions on that sheet when you need help."
+    spreadsheet_url: "https://docs.google.com/spreadsheets/d/1ZdKS7x_s3eLKWCohCvUyGgVHlWegH71sGtYiRIqWuFc/edit?usp=sharing"
+    coverage_note: "Hours are staggered to give broad coverage, in person and over Zoom. If none of them work for you, message a TA on Discord to set up an appointment."
+  before_you_ask:
+    - "Do the reading and make a real attempt at understanding the problem. The question and the answer are both far more useful when you have."
+    - "Search Discord — your question may already be answered."
+    - "Post in the channel for that lab or topic rather than sending a direct message, so everyone benefits. Direct-message a specific TA only when you need that particular person."
+  who_to_ask:
+    - { who: "TAs",        for: "labs, assignments, and grading. They are very qualified and this is their specific responsibility." }
+    - { who: "Instructor", for: "general class topics, grad school, life questions. Email to set up a time." }
+  grading_appeal_note: "Appealing a grade starts with you: work out why you received the score you did, and make sure you have a real reason to appeal. If you still think a mistake was made, calmly discuss it with the TA who graded it. Do not wait until the end of the semester."
+
+other_resources:
+  books:
+    - { name: "Neural Networks and Deep Learning", url: "https://neuralnetworksanddeeplearning.com/index.html", note: "good high-level overview" }
+    - { name: "Deep Learning",                     url: "https://www.deeplearningbook.org",                     note: "in-depth overview of MLPs, backpropagation, and deep learning" }
+  datasets:
+    - { name: "UCI Machine Learning Repository", url: "https://archive.ics.uci.edu/" }
+    - { name: "OpenML",                          url: "https://www.openml.org/"     }
+    - { name: "Kaggle",                          url: "https://www.kaggle.com/"     }
+
+# Map symbolic names → Canvas's numeric assignment ids.
+# When a new semester starts, the MCP tool `map_assignment_ids`
+# rewrites this section by matching the symbolic titles against
+# the new Canvas shell's assignments.
+canvas_assignment_ids:
+  ai_policy_exam:         1473605
+  midterm_testing_center: 1473011
+  final:                  1473026
+  lab_late_days:          1473008
+  zybook_late_days:       1473009
+
+# Institutional policy blocks. Empty means "inherit everything
+# from course.institution.boilerplate (= byu here)". To override
+# a specific block for this course, add it here with the same
+# `id` as in templates/boilerplate/byu.yaml.
+institution_policies: []
+
+# ------------------------------------------------------------
+# Home page intro. This is the version of the course description
+# shown on the course home page — slightly more welcoming prose
+# than course.description, which is the formal syllabus version.
+# ------------------------------------------------------------
+home:
+  welcome: "Welcome. This course introduces the philosophy, utility, and models of machine learning, so that you come away understanding its basic concepts and its real issues. You will work with current machine learning tools on real data, and finish the semester prepared to apply machine learning approaches to actual problems."
+  philosophy: "Much of the learning in this class happens in the experimentation — running the models yourself, seeing where they break, and writing up what you found. This is an in-person class with discussion we do together, so plan on being here."
+  topics_intro: "Topics we cover:"

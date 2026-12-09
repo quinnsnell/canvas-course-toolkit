@@ -1,0 +1,251 @@
+#!/usr/bin/env python3
+"""Render course pages from course-info/class.yaml + Jinja templates.
+
+Produces the course-info/pages/ directory that push_to_canvas.py reads.
+For each page:
+
+  - Structural pages (home, syllabus) render from templates/pages/*.j2
+    using the merged context of class.yaml + the institution's
+    boilerplate bundle (templates/boilerplate/<slug>.yaml).
+
+  - Static pages copy verbatim from course-info/pages-src/*.html.
+    These are discipline- or course-specific pages whose content
+    doesn't fit a template cleanly (exam study guide, lab help,
+    debug-output examples, etc.).
+
+Output:
+  - course-info/pages/*.html — the complete set, ready for push.
+
+Usage:
+  python3 scripts/render.py                      # build in place
+  python3 scripts/render.py --out /tmp/rendered  # build elsewhere, for diffing
+  python3 scripts/render.py --only canvas-ml-homepage.html
+  python3 scripts/render.py --check              # render and diff against existing, exit nonzero if any differ
+"""
+import argparse
+import difflib
+import filecmp
+import shutil
+import sys
+from pathlib import Path
+
+try:
+    import jinja2
+except ImportError:
+    sys.exit("jinja2 is required. Run: python3 -m pip install --user jinja2")
+
+try:
+    from ruamel.yaml import YAML
+except ImportError:
+    sys.exit("ruamel.yaml is required. Run: python3 -m pip install --user ruamel.yaml")
+
+HERE          = Path(__file__).resolve().parent
+ROOT          = HERE.parent
+COURSE_INFO   = ROOT / "course-info"
+CLASS_YAML    = COURSE_INFO / "class.yaml"
+PAGES_SRC     = COURSE_INFO / "pages-src"
+PAGES_OUT     = COURSE_INFO / "pages"
+TEMPLATES_DIR = ROOT / "templates" / "pages"
+BOILERPLATE   = ROOT / "templates" / "boilerplate"
+
+# Maps each structural .j2 template filename to the Canvas page filename
+# it produces. Hand-authored pages do not appear here.
+STRUCTURAL = {
+    "canvas-ml-homepage.html.j2": "canvas-ml-homepage.html",
+    "canvas-syllabus.html.j2":    "canvas-syllabus.html",
+}
+
+
+def load_yaml(path):
+    yaml = YAML(typ="rt")
+    return yaml.load(path.read_text(encoding="utf-8"))
+
+
+def build_context():
+    """Load class.yaml and merge the referenced boilerplate bundle."""
+    ctx = load_yaml(CLASS_YAML)
+
+    # Merge institution boilerplate blocks.
+    #   course.institution.boilerplate → slug
+    #   Defaults blocks come from templates/boilerplate/<slug>.yaml
+    #   Course-local overrides live in institution_policies (same `id` wins).
+    boilerplate_slug = (ctx.get("course", {}) or {}).get("institution", {}).get("boilerplate")
+    if boilerplate_slug:
+        boilerplate_path = BOILERPLATE / f"{boilerplate_slug}.yaml"
+        if not boilerplate_path.exists():
+            sys.exit(f"Boilerplate bundle not found: {boilerplate_path}")
+        base_blocks = load_yaml(boilerplate_path)["blocks"]
+    else:
+        base_blocks = []
+
+    overrides = {b["id"]: b for b in (ctx.get("institution_policies") or [])}
+    merged = []
+    for b in base_blocks:
+        if b["id"] in overrides:
+            merged.append(overrides.pop(b["id"]))
+        else:
+            merged.append(b)
+    # Any override whose id did not match a base block is appended at the end.
+    merged.extend(overrides.values())
+    ctx["institution_policies_merged"] = merged
+
+    return ctx
+
+
+def render_structural(env, context, out_dir, only=None):
+    """Render each structural template. Returns list of (path, bytes_written)."""
+    out = []
+    for tmpl_name, out_name in STRUCTURAL.items():
+        if only and out_name != only:
+            continue
+        tmpl = env.get_template(tmpl_name)
+        rendered = tmpl.render(**context)
+        dest = out_dir / out_name
+        dest.write_text(rendered, encoding="utf-8")
+        out.append((dest, len(rendered.encode("utf-8"))))
+    return out
+
+
+def copy_static(out_dir, only=None):
+    """Copy every hand-authored page from pages-src/ into out_dir."""
+    out = []
+    if not PAGES_SRC.exists():
+        return out
+    for src in sorted(PAGES_SRC.glob("*.html")):
+        if only and src.name != only:
+            continue
+        dest = out_dir / src.name
+        shutil.copy2(src, dest)
+        out.append((dest, src.stat().st_size))
+    return out
+
+
+def diff_against(out_dir, baseline_dir):
+    """Compare each file in out_dir against baseline_dir. Returns list of mismatches."""
+    mismatches = []
+    for f in sorted(out_dir.glob("*.html")):
+        baseline = baseline_dir / f.name
+        if not baseline.exists():
+            mismatches.append((f.name, "new file (not in baseline)"))
+            continue
+        if not filecmp.cmp(f, baseline, shallow=False):
+            a = baseline.read_text(encoding="utf-8").splitlines(keepends=True)
+            b = f.read_text(encoding="utf-8").splitlines(keepends=True)
+            diff = list(difflib.unified_diff(a, b, fromfile=str(baseline), tofile=str(f), n=2))
+            mismatches.append((f.name, "".join(diff[:40])))
+    return mismatches
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    p.add_argument("--out", type=Path, default=PAGES_OUT,
+                   help=f"Output directory (default: {PAGES_OUT}).")
+    p.add_argument("--only", metavar="FILE",
+                   help="Render/copy only this page (filename, not path).")
+    p.add_argument("--check", action="store_true",
+                   help="Render to a temp dir and diff against course-info/pages/. Exit nonzero on any difference.")
+    args = p.parse_args()
+
+    if not CLASS_YAML.exists():
+        sys.exit(f"Missing {CLASS_YAML}. Create one from templates/NEW-COURSE.md.")
+
+    if args.check:
+        import tempfile
+        tmp = Path(tempfile.mkdtemp(prefix="canvas-render-"))
+        args.out = tmp
+        print(f"Rendering to {tmp} for check...")
+
+    args.out.mkdir(parents=True, exist_ok=True)
+
+    env = jinja2.Environment(
+        loader=jinja2.FileSystemLoader(str(TEMPLATES_DIR)),
+        autoescape=False,                 # all string fields in class.yaml are trusted HTML
+        keep_trailing_newline=True,
+        trim_blocks=False,
+        lstrip_blocks=False,
+    )
+    # Filter: convert the common unicode typography characters a human
+    # would type in yaml into the HTML entities Canvas already stores
+    # for existing hand-authored pages. Keeps the rendered byte stream
+    # consistent with the pre-renderer pages regardless of how the yaml
+    # was keyed in.
+    _PUNCT = {
+        "—": "&mdash;",   # —
+        "–": "&ndash;",   # –
+        "·": "&middot;",  # ·
+        "…": "&hellip;",  # …
+    }
+    def _canvas_entities(s):
+        if not isinstance(s, str):
+            return s
+        for k, v in _PUNCT.items():
+            s = s.replace(k, v)
+        return s
+    env.filters["canvas"] = _canvas_entities
+
+    # Also apply the filter as a global post-pass on each rendered page.
+    # This means a template author doesn't have to remember to
+    # `| canvas` every variable — the post-pass guarantees it.
+    _render_structural_orig = render_structural
+    def render_structural_with_post(env, context, out_dir, only=None):
+        results = []
+        for tmpl_name, out_name in STRUCTURAL.items():
+            if only and out_name != only:
+                continue
+            tmpl = env.get_template(tmpl_name)
+            rendered = _canvas_entities(tmpl.render(**context))
+            rendered = rendered.rstrip("\n") + "\n"      # exactly one trailing newline
+            dest = out_dir / out_name
+            dest.write_text(rendered, encoding="utf-8")
+            results.append((dest, len(rendered.encode("utf-8"))))
+        return results
+
+    context = build_context()
+
+    # Resolve Jinja expressions that live inside yaml string values
+    # (e.g. ai_policy.exam_note contains "{{ course.canvas.course_id }}").
+    # One pre-pass renders each string field against the full context,
+    # so that the page templates see fully-resolved strings.
+    def resolve_strings(node, ctx):
+        if isinstance(node, str):
+            if "{{" not in node and "{%" not in node:
+                return node
+            try:
+                return env.from_string(node).render(**ctx)
+            except jinja2.TemplateSyntaxError:
+                return node
+        if isinstance(node, list):
+            return [resolve_strings(x, ctx) for x in node]
+        if isinstance(node, dict):
+            return {k: resolve_strings(v, ctx) for k, v in node.items()}
+        return node
+    context = resolve_strings(context, context)
+
+    produced = []
+    produced += render_structural_with_post(env, context, args.out, only=args.only)
+    produced += copy_static(args.out, only=args.only)
+
+    if not args.check:
+        print(f"Rendered {len(produced)} page(s) to {args.out}:")
+        for path, size in produced:
+            tag = "render" if path.name.replace(".html", ".html.j2") in STRUCTURAL else "copy  "
+            print(f"  {tag}  {path.name:50s}  {size:>7} bytes")
+        return
+
+    # --check: diff against the live tree
+    mismatches = diff_against(args.out, PAGES_OUT)
+    if not mismatches:
+        print("OK — rendered output matches course-info/pages/ byte-for-byte.")
+        shutil.rmtree(args.out)
+        return
+    print(f"MISMATCH — {len(mismatches)} file(s) differ:\n")
+    for name, snippet in mismatches:
+        print(f"=== {name} ===")
+        print(snippet[:4000] if snippet else "(no diff shown)")
+        print()
+    print(f"Rendered copy kept at {args.out} for inspection.")
+    sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()

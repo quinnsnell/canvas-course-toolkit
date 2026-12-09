@@ -1,0 +1,235 @@
+<!-- ===================================================================
+     CANVAS COURSE HOME — rendered from course-info/class.yaml.
+     Do not hand-edit course-info/pages/canvas-ml-homepage.html; edit
+     this template and/or the yaml, then run scripts/render.py.
+     =================================================================== -->
+
+<div style="background-color: #002E5D; color: #ffffff; padding: 26px 28px; border-radius: 6px; margin-bottom: 20px;">
+<h1 style="color: #ffffff; margin: 0 0 8px 0; font-size: 1.9em; line-height: 1.2;">{{ course.title }}</h1>
+<p style="color: #c3d3e4; margin: 0; font-size: 1.08em; line-height: 1.5;">{{ course.tagline }}</p>
+</div>
+
+<p style="font-size: 1.05em; line-height: 1.65; color: #2b3440;">{{ home.welcome }}</p>
+
+<p style="line-height: 1.65; color: #2b3440;">{{ home.philosophy }}</p>
+
+<p style="line-height: 1.65; color: #2b3440; margin-bottom: 4px;">{{ home.topics_intro }}</p>
+
+<p style="line-height: 1.6; margin-top: 4px; white-space: nowrap; overflow-x: auto;">
+{%- for topic in topics %}
+<span style="display: inline-block; background-color: #eef2f7; color: #002E5D; border: 1px solid #d8dee6; border-radius: 9px; padding: 1px 7px; margin-right: 3px; font-size: 0.72em;">{{ topic }}</span>
+{%- endfor %}
+</p>
+
+<!-- ============ START HERE CALLOUT ============ -->
+<div style="background-color: #fdf6e3; border: 1px solid #e8d9a8; border-left: 5px solid #c99700; border-radius: 4px; padding: 16px 20px; margin-top: 26px; margin-bottom: 10px;">
+<h3 style="margin: 0 0 8px 0; font-weight: bold; color: #6b5200; font-size: 1.08em;">{{ welcome_start_here.title }}</h3>
+<ol style="margin: 0; padding-left: 22px; line-height: 1.85; color: #4a4130;">
+{%- for item in welcome_start_here["items"] %}
+<li>{{ item }}</li>
+{%- endfor %}
+</ol>
+</div>
+
+<div style="background-color: #eef2f7; border-left: 5px solid #002E5D; border-radius: 4px; padding: 14px 20px; margin: 28px 0 22px 0;">
+<p style="margin: 0; line-height: 1.7; color: #2b3440;"><a href="/courses/{{ course.canvas.course_id }}/pages/schedule" style="color: #002E5D; font-weight: bold; font-size: 1.45em;">Class Schedule</a>: meeting-by-meeting topics and due dates.</p>
+</div>
+
+<h2 style="color: #002E5D; border-bottom: 2px solid #002E5D; padding-bottom: 7px; margin-top: 34px; margin-bottom: 6px; font-size: 1.45em;">Course Resources</h2>
+
+<p style="color: #5a6675; margin-top: 0; margin-bottom: 16px; font-size: 0.95em;">Click any heading to expand it. Everything that is not week-by-week coursework lives here.</p>
+
+<!-- ============ SECTION: SYLLABUS ============ -->
+<details style="margin-bottom: 10px; border: 1px solid #d8dee6; border-left: 5px solid #002E5D; border-radius: 4px; background-color: #ffffff;">
+<summary style="cursor: pointer; padding: 13px 15px; font-size: 1.06em; font-weight: bold; color: #002E5D; background-color: #eef2f7;"><h3 style="display: inline; margin: 0; padding: 0; font-size: inherit; color: inherit; font-weight: inherit;">Syllabus &amp; Course Policies</h3></summary>
+<div style="padding: 6px 20px 16px 20px;">
+
+<ul style="margin: 8px 0 0 0; padding-left: 20px; line-height: 1.8;">
+<li><a href="/courses/{{ course.canvas.course_id }}/assignments/syllabus">Full syllabus</a> <span style="color: #5a6675;">&mdash; start here</span></li>
+<li><a href="/courses/{{ course.canvas.course_id }}/pages/schedule">Class Schedule</a> <span style="color: #5a6675;">&mdash; meeting-by-meeting topics, slides, readings, and due dates</span></li>
+<li><a href="/courses/{{ course.canvas.course_id }}/assignments/syllabus#syl-instructor">Instructor contact &amp; office hours</a></li>
+</ul>
+
+<h4 style="margin: 18px 0 6px 0; color: #5a6675; font-size: 0.93em; font-weight: bold; text-transform: uppercase; letter-spacing: 0.04em;">How your grade is calculated</h4>
+<table style="width: 100%; max-width: 460px; margin: 0 0 4px 0;"><caption style="position: absolute; left: -10000px;">Grade breakdown by assignment category</caption>
+<tbody>
+{%- for cat in grading.categories %}
+<tr><th scope="row" style="padding: 7px 10px 7px 0; border-bottom: 1px solid #e4e8ee; color: #2b3440;">{{ cat.name }}{% if cat.sub_home %}<br /><span style="color: #5a6675; font-size: 0.9em;">{{ cat.sub_home }}</span>{% elif cat.sub %}<br /><span style="color: #5a6675; font-size: 0.9em;">{{ cat.sub }}</span>{% endif %}</th><td style="padding: 7px 0; border-bottom: 1px solid #e4e8ee; text-align: right; font-weight: bold; color: #002E5D;">{{ cat.weight }}%</td></tr>
+{%- endfor %}
+</tbody>
+</table>
+<p style="margin: 8px 0 0 0; color: #5a6675; font-size: 0.93em;">Check your grades regularly to make sure your work has been graded. Grade scale is in the syllabus. Please do not ask to have a grade moved up because you were close.</p>
+
+<h4 style="margin: 18px 0 6px 0; color: #5a6675; font-size: 0.93em; font-weight: bold; text-transform: uppercase; letter-spacing: 0.04em;">Late days</h4>
+<ul style="margin: 0; padding-left: 20px; line-height: 1.8;">
+{%- for item in late_policy["items"] %}
+<li>{{ item }}</li>
+{%- endfor %}
+</ul>
+
+<h4 style="margin: 18px 0 6px 0; color: #5a6675; font-size: 0.93em; font-weight: bold; text-transform: uppercase; letter-spacing: 0.04em;">Attendance &amp; in-class quizzes &mdash; {{ grading.categories[3].weight }}% of grade</h4>
+<p style="margin: 0 0 0 0; line-height: 1.7; color: #2b3440;">{{ attendance.home_policy }} There is no live Zoom and no recordings. We cover concepts in class that are not in the book, so if you are absent it is your responsibility to get the material &mdash; the readings and slides are posted, and you can ask classmates, the TAs, or the instructor.</p>
+
+<ul style="margin: 14px 0 0 0; padding-left: 20px; line-height: 1.8;">
+<li><a href="/courses/{{ course.canvas.course_id }}/assignments/syllabus#syl-academic-honesty">Working together &amp; academic honesty</a></li>
+<li><a href="/courses/{{ course.canvas.course_id }}/assignments/syllabus#syl-appealing-grades">Appealing a grade</a> <span style="color: #5a6675;">&mdash; start with the TA who graded it, and do not wait until finals</span></li>
+<li><a href="/courses/{{ course.canvas.course_id }}/assignments/syllabus#syl-byu-policies">Accommodations &amp; university policies</a></li>
+</ul>
+</div>
+</details>
+
+<!-- ============ SECTION: AI POLICY ============ -->
+<details style="margin-bottom: 10px; border: 1px solid #d8dee6; border-left: 5px solid #002E5D; border-radius: 4px; background-color: #ffffff;">
+<summary style="cursor: pointer; padding: 13px 15px; font-size: 1.06em; font-weight: bold; color: #002E5D; background-color: #eef2f7;"><h3 style="display: inline; margin: 0; padding: 0; font-size: inherit; color: inherit; font-weight: inherit;">Using AI in This Class</h3></summary>
+<div style="padding: 6px 20px 16px 20px;">
+
+<p style="margin: 10px 0 0 0; line-height: 1.7; color: #2b3440;">{{ ai_policy.framing }}</p>
+
+<h4 style="margin: 16px 0 6px 0; color: #2f6b3a; font-size: 0.93em; font-weight: bold; text-transform: uppercase; letter-spacing: 0.04em;">Fine</h4>
+<ul style="margin: 0; padding-left: 20px; line-height: 1.8; color: #2b3440;">
+{%- for item in ai_policy.fine %}
+<li>{{ item }}</li>
+{%- endfor %}
+</ul>
+
+<h4 style="margin: 16px 0 6px 0; color: #9c2c2c; font-size: 0.93em; font-weight: bold; text-transform: uppercase; letter-spacing: 0.04em;">Not fine</h4>
+<ul style="margin: 0; padding-left: 20px; line-height: 1.8; color: #2b3440;">
+{%- for item in ai_policy.not_fine %}
+<li>{{ item }}</li>
+{%- endfor %}
+</ul>
+
+<p style="margin: 16px 0 0 0; line-height: 1.7; color: #2b3440;">{{ ai_policy.people_extension }}</p>
+
+<ul style="margin: 14px 0 0 0; padding-left: 20px; line-height: 1.8;">
+<li><a href="/courses/{{ course.canvas.course_id }}/assignments/{{ canvas_assignment_ids.ai_policy_exam }}">AI Policy Exam</a> <span style="color: #5a6675;">&mdash; required, about 2% of your grade</span></li>
+</ul>
+</div>
+</details>
+
+<!-- ============ SECTION: LABS ============ -->
+<details style="margin-bottom: 10px; border: 1px solid #d8dee6; border-left: 5px solid #002E5D; border-radius: 4px; background-color: #ffffff;">
+<summary style="cursor: pointer; padding: 13px 15px; font-size: 1.06em; font-weight: bold; color: #002E5D; background-color: #eef2f7;"><h3 style="display: inline; margin: 0; padding: 0; font-size: inherit; color: inherit; font-weight: inherit;">Labs <span style="font-weight: normal; color: #5a6675;">&mdash; {{ grading.categories[0].weight }}% of grade</span></h3></summary>
+<div style="padding: 6px 20px 16px 20px;">
+
+<p style="margin: 10px 0 0 0; line-height: 1.7; color: #2b3440;">{{ labs.framing }}</p>
+
+<h4 style="margin: 18px 0 6px 0; color: #5a6675; font-size: 0.93em; font-weight: bold; text-transform: uppercase; letter-spacing: 0.04em;">The four labs</h4>
+<ul style="margin: 0; padding-left: 20px; line-height: 1.8;">
+{%- for lab in labs["items"] %}
+<li><a href="{{ lab.github }}">{{ lab.name }}</a> <span style="color: #5a6675;">(<a href="{{ lab.colab }}">open in Colab</a>)</span></li>
+{%- endfor %}
+</ul>
+
+<h4 style="margin: 18px 0 6px 0; color: #5a6675; font-size: 0.93em; font-weight: bold; text-transform: uppercase; letter-spacing: 0.04em;">Report format &amp; how to do well</h4>
+<ul style="margin: 0; padding-left: 20px; line-height: 1.8;">
+<li><a href="/courses/{{ course.canvas.course_id }}/pages/lab-help">Lab Help page</a> <span style="color: #5a6675;">&mdash; TA intro video, report format, tips for success, per-lab debug examples</span></li>
+<li><a href="/courses/{{ course.canvas.course_id }}/pages/lab-help#extra-credit">Extra credit for implementing the model yourself</a></li>
+<li><a href="/courses/{{ course.canvas.course_id }}/pages/lab-help#examples">Per-lab debug examples</a> <span style="color: #5a6675;">&mdash; expected numeric output to sanity-check your implementation</span></li>
+</ul>
+
+<h4 style="margin: 18px 0 6px 0; color: #5a6675; font-size: 0.93em; font-weight: bold; text-transform: uppercase; letter-spacing: 0.04em;">Tools</h4>
+<ul style="margin: 0; padding-left: 20px; line-height: 1.8;">
+{%- for tool in labs.tools %}
+<li><a href="{{ tool.url }}">{{ tool.name }}</a> <span style="color: #5a6675;">&mdash; {{ tool.note }}</span></li>
+{%- endfor %}
+</ul>
+
+<p style="margin: 16px 0 0 0; line-height: 1.7; color: #5a6675; font-size: 0.95em;">{{ labs.closing_note }}</p>
+</div>
+</details>
+
+<!-- ============ SECTION: HOMEWORK / zyBooks ============ -->
+<details style="margin-bottom: 10px; border: 1px solid #d8dee6; border-left: 5px solid #002E5D; border-radius: 4px; background-color: #ffffff;">
+<summary style="cursor: pointer; padding: 13px 15px; font-size: 1.06em; font-weight: bold; color: #002E5D; background-color: #eef2f7;"><h3 style="display: inline; margin: 0; padding: 0; font-size: inherit; color: inherit; font-weight: inherit;">Homework &amp; zyBooks <span style="font-weight: normal; color: #5a6675;">&mdash; {{ grading.categories[2].weight }}% of grade</span></h3></summary>
+<div style="padding: 6px 20px 16px 20px;">
+
+<p style="margin: 10px 0 0 0; line-height: 1.7; color: #2b3440;">{{ text.homework_framing }}</p>
+
+<div style="background-color: #fdf6e3; border-left: 4px solid #c99700; border-radius: 3px; padding: 12px 16px; margin: 16px 0 0 0;">
+<p style="margin: 0; line-height: 1.7; color: #4a4130;"><strong>How to register:</strong> click on a zyBooks assignment inside this course. Do not click the textbook links and do not go to the zyBooks website first &mdash; registering that way will not link your work to this course.</p>
+</div>
+
+<div style="background-color: #fdf6e3; border-left: 4px solid #c99700; border-radius: 3px; padding: 12px 16px; margin: 12px 0 0 0;">
+<p style="margin: 0; line-height: 1.7; color: #4a4130;"><strong>Watch out for partial submissions:</strong> if you start an assignment and complete only part of it, a grade posts for what you have done. If you finish the rest after the due date, it is marked late and costs you a late day. Be careful.</p>
+</div>
+
+<ul style="margin: 16px 0 0 0; padding-left: 20px; line-height: 1.8;">
+<li><a href="/courses/{{ course.canvas.course_id }}/assignments">All zyBooks assignments</a></li>
+<li><a href="/courses/{{ course.canvas.course_id }}/assignments/syllabus#syl-late-days">Late day policy for zyBooks</a> <span style="color: #5a6675;">&mdash; 4 days, separate from your lab allotment</span></li>
+<li><a href="/courses/{{ course.canvas.course_id }}/pages/old-homework-problems-and-solutions">Old homework problems &amp; solutions</a> <span style="color: #5a6675;">&mdash; practice problems and full solutions from a previous semester; useful exam prep</span></li>
+</ul>
+</div>
+</details>
+
+<!-- ============ SECTION: EXAM HELP ============ -->
+<details style="margin-bottom: 10px; border: 1px solid #d8dee6; border-left: 5px solid #002E5D; border-radius: 4px; background-color: #ffffff;">
+<summary style="cursor: pointer; padding: 13px 15px; font-size: 1.06em; font-weight: bold; color: #002E5D; background-color: #eef2f7;"><h3 style="display: inline; margin: 0; padding: 0; font-size: inherit; color: inherit; font-weight: inherit;">Exam Help <span style="font-weight: normal; color: #5a6675;">&mdash; {{ grading.categories[1].weight }}% of grade</span></h3></summary>
+<div style="padding: 6px 20px 16px 20px;">
+
+<p style="margin: 10px 0 0 0; line-height: 1.7; color: #2b3440;">{{ exams.framing }}</p>
+
+<ul style="margin: 16px 0 0 0; padding-left: 20px; line-height: 1.8;">
+<li><a href="/courses/{{ course.canvas.course_id }}/pages/exam-study-guides">Exam study guide</a> <span style="color: #5a6675;">&mdash; read this before you start studying</span></li>
+{%- for exam in exams["items"] %}
+<li><a href="/courses/{{ course.canvas.course_id }}/pages/exam-study-guides#{{ exam.anchor }}">{{ exam.name }} review guide</a> <span style="color: #5a6675;">&mdash; taken in the Testing Center ({{ exam.weight_pct }}%)</span></li>
+{%- endfor %}
+<li><a href="/courses/{{ course.canvas.course_id }}/assignments/{{ canvas_assignment_ids.ai_policy_exam }}">AI Policy Exam</a> <span style="color: #5a6675;">&mdash; take this early in the semester (about 2%)</span></li>
+<li><a href="{{ exams.testing_center_url }}">Testing Center hours &amp; policies</a></li>
+</ul>
+</div>
+</details>
+
+<!-- ============ SECTION: DISCORD & TAs ============ -->
+<details style="margin-bottom: 10px; border: 1px solid #d8dee6; border-left: 5px solid #002E5D; border-radius: 4px; background-color: #ffffff;">
+<summary style="cursor: pointer; padding: 13px 15px; font-size: 1.06em; font-weight: bold; color: #002E5D; background-color: #eef2f7;"><h3 style="display: inline; margin: 0; padding: 0; font-size: inherit; color: inherit; font-weight: inherit;">Discord &amp; TAs</h3></summary>
+<div style="padding: 6px 20px 16px 20px;">
+
+<p style="margin: 10px 0 0 0; line-height: 1.7; color: #2b3440;">{{ discord.description }}</p>
+
+<ul style="margin: 16px 0 0 0; padding-left: 20px; line-height: 1.8;">
+<li><a href="{{ discord.invite_url }}">Join the course Discord</a></li>
+<li><a href="/courses/{{ course.canvas.course_id }}/pages/discord-and-tas">TA hours &amp; how to reach a TA</a> <span style="color: #5a6675;">&mdash; staggered in-person and Zoom coverage; contact a TA directly to arrange another time</span></li>
+</ul>
+
+<h4 style="margin: 18px 0 6px 0; color: #5a6675; font-size: 0.93em; font-weight: bold; text-transform: uppercase; letter-spacing: 0.04em;">Before you ask</h4>
+<ol style="margin: 0; padding-left: 22px; line-height: 1.8; color: #2b3440;">
+{%- for item in discord.before_you_ask %}
+<li>{{ item }}</li>
+{%- endfor %}
+</ol>
+
+<h4 style="margin: 18px 0 6px 0; color: #5a6675; font-size: 0.93em; font-weight: bold; text-transform: uppercase; letter-spacing: 0.04em;">Who to ask</h4>
+<ul style="margin: 0; padding-left: 20px; line-height: 1.8; color: #2b3440;">
+{%- for who in discord.who_to_ask %}
+<li><strong>{{ who.who }}</strong> &mdash; {{ who["for"] }}</li>
+{%- endfor %}
+</ul>
+
+<p style="margin: 16px 0 0 0; line-height: 1.7; color: #2b3440;">{{ discord.grading_appeal_note }}</p>
+</div>
+</details>
+
+<!-- ============ SECTION: OTHER RESOURCES ============ -->
+<details style="margin-bottom: 10px; border: 1px solid #d8dee6; border-left: 5px solid #002E5D; border-radius: 4px; background-color: #ffffff;">
+<summary style="cursor: pointer; padding: 13px 15px; font-size: 1.06em; font-weight: bold; color: #002E5D; background-color: #eef2f7;"><h3 style="display: inline; margin: 0; padding: 0; font-size: inherit; color: inherit; font-weight: inherit;">Other Resources</h3></summary>
+<div style="padding: 6px 20px 16px 20px;">
+
+<p style="margin: 10px 0 0 0; line-height: 1.7; color: #2b3440;">Some other supplementary resources to help in your learning.</p>
+
+<h4 style="margin: 18px 0 6px 0; color: #5a6675; font-size: 0.93em; font-weight: bold; text-transform: uppercase; letter-spacing: 0.04em;">Free online books</h4>
+<ul style="margin: 0; padding-left: 20px; line-height: 1.8;">
+{%- for book in other_resources.books %}
+<li><a href="{{ book.url }}">{{ book.name }}</a>{% if book.note %} <span style="color: #5a6675;">&mdash; {{ book.note }}</span>{% endif %}</li>
+{%- endfor %}
+</ul>
+
+<h4 style="margin: 18px 0 6px 0; color: #5a6675; font-size: 0.93em; font-weight: bold; text-transform: uppercase; letter-spacing: 0.04em;">Dataset repositories</h4>
+<ul style="margin: 0; padding-left: 20px; line-height: 1.8;">
+{%- for ds in other_resources.datasets %}
+<li><a href="{{ ds.url }}">{{ ds.name }}</a>{% if ds.note %} <span style="color: #5a6675;">&mdash; {{ ds.note }}</span>{% endif %}</li>
+{%- endfor %}
+</ul>
+
+</div>
+</details>

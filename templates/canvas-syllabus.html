@@ -1,0 +1,149 @@
+<!-- ===================================================================
+     CANVAS SYLLABUS — TEMPLATE
+     ===================================================================
+
+     Archetype: non-collapsible scannable reference with a jump-link row
+     at the top. Pasted into the Canvas Syllabus tab (push_to_canvas.py
+     handles the tab update if your PAGES entry uses the "syllabus"
+     slug).
+
+     HOW TO USE
+       1. Copy this file into your course's pages/ folder.
+       2. Find-and-replace every /courses/COURSE_ID/ with your real
+          Canvas course id.
+       3. Each section is labeled with a <!-- SECTION: name -->
+          comment. Edit, reorder, or delete whole sections as fits
+          your course. If you delete a section, also remove its
+          corresponding button from the jump-link row.
+       4. Section ids are prefixed "syl-" (syl-instructor,
+          syl-late-days, …) to avoid colliding with Canvas UI anchors
+          on the rendered /assignments/syllabus page. Keep the prefix.
+       5. Everything in Variants / Boilerplate at the bottom is
+          delete-if-not-needed.
+     =================================================================== -->
+
+<!-- ============ HEADER BANNER ============ -->
+<div style="background-color: #002E5D; color: #ffffff; padding: 22px 26px; border-radius: 6px; margin-bottom: 20px;">
+<h1 style="color: #ffffff; margin: 0 0 6px 0; font-size: 1.7em; line-height: 1.2;"><!-- REPLACE: course title -->Course Title</h1>
+<p style="color: #c3d3e4; margin: 0; font-size: 1.02em; line-height: 1.5;">Course syllabus and policies. See the <a href="/courses/COURSE_ID/pages/course-home" style="color: #ffffff; text-decoration: underline;">Course Home</a> for the quick-reference index; this page has the full text.</p>
+</div>
+
+<!-- ============ JUMP-LINK ROW ============ -->
+<p style="margin: 0 0 22px 0;">
+<a href="#syl-instructor" style="display: inline-block; background-color: #eef2f7; color: #002E5D; border: 1px solid #d8dee6; border-radius: 4px; padding: 8px 14px; margin-right: 6px; margin-bottom: 6px; text-decoration: none; font-weight: bold; font-size: 0.95em;">Instructor &amp; TAs &darr;</a>
+<a href="#syl-text" style="display: inline-block; background-color: #eef2f7; color: #002E5D; border: 1px solid #d8dee6; border-radius: 4px; padding: 8px 14px; margin-right: 6px; margin-bottom: 6px; text-decoration: none; font-weight: bold; font-size: 0.95em;">Text &darr;</a>
+<a href="#syl-grading" style="display: inline-block; background-color: #eef2f7; color: #002E5D; border: 1px solid #d8dee6; border-radius: 4px; padding: 8px 14px; margin-right: 6px; margin-bottom: 6px; text-decoration: none; font-weight: bold; font-size: 0.95em;">Grading &darr;</a>
+<a href="#syl-late-days" style="display: inline-block; background-color: #eef2f7; color: #002E5D; border: 1px solid #d8dee6; border-radius: 4px; padding: 8px 14px; margin-right: 6px; margin-bottom: 6px; text-decoration: none; font-weight: bold; font-size: 0.95em;">Late days &darr;</a>
+<a href="#syl-attendance" style="display: inline-block; background-color: #eef2f7; color: #002E5D; border: 1px solid #d8dee6; border-radius: 4px; padding: 8px 14px; margin-right: 6px; margin-bottom: 6px; text-decoration: none; font-weight: bold; font-size: 0.95em;">Attendance &darr;</a>
+<a href="#syl-ai-policy" style="display: inline-block; background-color: #eef2f7; color: #002E5D; border: 1px solid #d8dee6; border-radius: 4px; padding: 8px 14px; margin-right: 6px; margin-bottom: 6px; text-decoration: none; font-weight: bold; font-size: 0.95em;">AI policy &darr;</a>
+<a href="#syl-academic-honesty" style="display: inline-block; background-color: #eef2f7; color: #002E5D; border: 1px solid #d8dee6; border-radius: 4px; padding: 8px 14px; margin-right: 6px; margin-bottom: 6px; text-decoration: none; font-weight: bold; font-size: 0.95em;">Working together &darr;</a>
+<a href="#syl-exams" style="display: inline-block; background-color: #eef2f7; color: #002E5D; border: 1px solid #d8dee6; border-radius: 4px; padding: 8px 14px; margin-right: 6px; margin-bottom: 6px; text-decoration: none; font-weight: bold; font-size: 0.95em;">Exams &darr;</a>
+<a href="#syl-appealing-grades" style="display: inline-block; background-color: #eef2f7; color: #002E5D; border: 1px solid #d8dee6; border-radius: 4px; padding: 8px 14px; margin-right: 6px; margin-bottom: 6px; text-decoration: none; font-weight: bold; font-size: 0.95em;">Appealing grades &darr;</a>
+<a href="#syl-byu-policies" style="display: inline-block; background-color: #eef2f7; color: #002E5D; border: 1px solid #d8dee6; border-radius: 4px; padding: 8px 14px; margin-right: 6px; margin-bottom: 6px; text-decoration: none; font-weight: bold; font-size: 0.95em;">University policies &darr;</a>
+</p>
+
+<!-- ============ SECTION: course-description ============ -->
+<h2 style="color: #002E5D; border-bottom: 2px solid #002E5D; padding-bottom: 6px; margin-top: 22px; margin-bottom: 12px; font-size: 1.35em;">Course description</h2>
+<p style="line-height: 1.7; color: #2b3440;"><!-- REPLACE: one-paragraph course description -->One paragraph: what the course covers, why it exists, what students will be able to do by the end.</p>
+
+<!-- ============ SECTION: instructor ============ -->
+<h2 id="syl-instructor" style="color: #002E5D; border-bottom: 2px solid #002E5D; padding-bottom: 6px; margin-top: 30px; margin-bottom: 12px; font-size: 1.35em;">Instructor &amp; TAs</h2>
+<p style="line-height: 1.7; color: #2b3440;"><strong>Instructor:</strong> <!-- REPLACE -->Name &mdash; <a href="mailto:you@example.edu">you@example.edu</a>. Email to arrange a time to meet.</p>
+<p style="line-height: 1.7; color: #2b3440;"><strong>TAs:</strong> <!-- REPLACE: where to find TAs -->see the Discord/TA page for names, hours, and how to reach each one.</p>
+
+<!-- ============ SECTION: text ============ -->
+<h2 id="syl-text" style="color: #002E5D; border-bottom: 2px solid #002E5D; padding-bottom: 6px; margin-top: 30px; margin-bottom: 12px; font-size: 1.35em;">Text</h2>
+<p style="line-height: 1.7; color: #2b3440;"><!-- REPLACE: textbook description -->What textbook or reading materials the course uses, and how to get them.</p>
+
+<!-- Optional: registration warning callout (delete if not needed) -->
+<div style="background-color: #fdf6e3; border: 1px solid #e8d9a8; border-left: 5px solid #c99700; border-radius: 4px; padding: 14px 18px; margin: 12px 0;">
+<p style="margin: 0 0 6px 0; font-weight: bold; color: #6b5200;">How to register for the text</p>
+<p style="margin: 0; line-height: 1.7; color: #4a4130;"><!-- REPLACE -->Any gotchas students must know about getting access.</p>
+</div>
+
+<!-- ============ SECTION: grading ============ -->
+<h2 id="syl-grading" style="color: #002E5D; border-bottom: 2px solid #002E5D; padding-bottom: 6px; margin-top: 30px; margin-bottom: 12px; font-size: 1.35em;">Grading</h2>
+<table style="width: 100%; max-width: 500px; margin: 0 0 6px 0;"><caption style="position: absolute; left: -10000px;">Grade breakdown by assignment category</caption>
+<tbody>
+<!-- REPLACE: grading rows -->
+<tr><th scope="row" style="padding: 7px 10px 7px 0; border-bottom: 1px solid #e4e8ee; color: #2b3440;">Category 1</th><td style="padding: 7px 0; border-bottom: 1px solid #e4e8ee; text-align: right; font-weight: bold; color: #002E5D;">30%</td></tr>
+<tr><th scope="row" style="padding: 7px 10px 7px 0; border-bottom: 1px solid #e4e8ee; color: #2b3440;">Category 2</th><td style="padding: 7px 0; border-bottom: 1px solid #e4e8ee; text-align: right; font-weight: bold; color: #002E5D;">40%</td></tr>
+<tr><th scope="row" style="padding: 7px 10px 7px 0; border-bottom: 1px solid #e4e8ee; color: #2b3440;">Category 3</th><td style="padding: 7px 0; border-bottom: 1px solid #e4e8ee; text-align: right; font-weight: bold; color: #002E5D;">30%</td></tr>
+</tbody>
+</table>
+<p style="line-height: 1.7; color: #2b3440;"><!-- REPLACE: grade-scale sentence -->Check your Canvas Grades regularly. The letter-grade scale is standard.</p>
+
+<!-- ============ SECTION: late-days ============ -->
+<h2 id="syl-late-days" style="color: #002E5D; border-bottom: 2px solid #002E5D; padding-bottom: 6px; margin-top: 30px; margin-bottom: 12px; font-size: 1.35em;">Late days</h2>
+<ul style="margin: 0; padding-left: 22px; line-height: 1.8; color: #2b3440;">
+<!-- REPLACE: late-day policy -->
+<li><strong>N late days</strong> across the whole semester.</li>
+<li>Nothing can be accepted after the last day of class instruction.</li>
+</ul>
+
+<!-- ============ SECTION: attendance ============ -->
+<h2 id="syl-attendance" style="color: #002E5D; border-bottom: 2px solid #002E5D; padding-bottom: 6px; margin-top: 30px; margin-bottom: 12px; font-size: 1.35em;">Attendance &amp; in-class quizzes</h2>
+<p style="line-height: 1.7; color: #2b3440;"><!-- REPLACE: attendance policy -->Describe how attendance works in your course.</p>
+
+<!-- ============ SECTION: ai-policy ============
+     This block is reusable across most undergraduate courses with
+     minor edits. Keep the Fine / Not fine H4 pattern and the
+     green/red status colors.
+     ================================================================ -->
+<h2 id="syl-ai-policy" style="color: #002E5D; border-bottom: 2px solid #002E5D; padding-bottom: 6px; margin-top: 30px; margin-bottom: 12px; font-size: 1.35em;">Using AI in this class</h2>
+<p style="line-height: 1.7; color: #2b3440;"><!-- REPLACE: one-sentence framing -->Framing sentence: why you have an AI policy (what is being developed and graded).</p>
+
+<h4 style="margin: 16px 0 6px 0; color: #2f6b3a; font-size: 0.93em; font-weight: bold; text-transform: uppercase; letter-spacing: 0.04em;">Fine</h4>
+<ul style="margin: 0; padding-left: 22px; line-height: 1.8; color: #2b3440;">
+<!-- REPLACE: allowed uses -->
+<li>Explain-a-concept uses (like Stack Overflow or a TA).</li>
+<li>Syntax, error messages.</li>
+</ul>
+
+<h4 style="margin: 16px 0 6px 0; color: #9c2c2c; font-size: 0.93em; font-weight: bold; text-transform: uppercase; letter-spacing: 0.04em;">Not fine</h4>
+<ul style="margin: 0; padding-left: 22px; line-height: 1.8; color: #2b3440;">
+<!-- REPLACE: prohibited uses -->
+<li>Generating any part of what you hand in and representing it as your own.</li>
+<li>Having AI polish your prose in discussion boxes.</li>
+<li>Having AI write code comments or outlines.</li>
+</ul>
+
+<!-- ============ SECTION: academic-honesty ============ -->
+<h2 id="syl-academic-honesty" style="color: #002E5D; border-bottom: 2px solid #002E5D; padding-bottom: 6px; margin-top: 30px; margin-bottom: 12px; font-size: 1.35em;">Working together &amp; academic honesty</h2>
+<p style="line-height: 1.7; color: #2b3440;"><!-- REPLACE: what collaboration looks like -->What collaboration you encourage and where the line is.</p>
+<p style="line-height: 1.7; color: #2b3440;"><!-- REPLACE: consequences -->Consequence sentence ("Cheating means failing the course and a report to …").</p>
+
+<!-- ============ SECTION: exams ============ -->
+<h2 id="syl-exams" style="color: #002E5D; border-bottom: 2px solid #002E5D; padding-bottom: 6px; margin-top: 30px; margin-bottom: 12px; font-size: 1.35em;">Exams</h2>
+<p style="line-height: 1.7; color: #2b3440;"><!-- REPLACE: exam format and where taken -->Describe the exam format and where it is taken.</p>
+<p style="line-height: 1.7; color: #2b3440;">Study guides for both exams are on the <a href="/courses/COURSE_ID/pages/exam-study-guides">Exam Study Guides</a> page. Read them before you start studying.</p>
+
+<!-- ============ SECTION: appealing-grades ============ -->
+<h2 id="syl-appealing-grades" style="color: #002E5D; border-bottom: 2px solid #002E5D; padding-bottom: 6px; margin-top: 30px; margin-bottom: 12px; font-size: 1.35em;">Appealing a grade</h2>
+<p style="line-height: 1.7; color: #2b3440;"><!-- REPLACE: grade appeal workflow -->The process: start with the TA who graded it, don't wait until finals, …</p>
+
+<!-- ============ SECTION: byu-policies / institutional policies ============
+     The four blocks below are BYU-specific boilerplate that most BYU
+     courses require verbatim (Honor Code, Preventing sexual
+     misconduct, Student disability &amp; accommodations, Diversity &amp;
+     inclusion). Keep as-is at BYU; strip and replace with your
+     institution's required syllabus statements elsewhere.
+     ================================================================ -->
+<h2 id="syl-byu-policies" style="color: #002E5D; border-bottom: 2px solid #002E5D; padding-bottom: 6px; margin-top: 30px; margin-bottom: 12px; font-size: 1.35em;">University policies</h2>
+<p style="line-height: 1.7; color: #5a6675; margin-top: 0; margin-bottom: 14px; font-size: 0.95em;">Required institutional policy statements. Click any heading to read the full text.</p>
+
+<details style="margin-bottom: 8px; border: 1px solid #d8dee6; border-left: 5px solid #002E5D; border-radius: 4px; background-color: #ffffff;">
+<summary style="cursor: pointer; padding: 12px 15px; font-size: 1.02em; font-weight: bold; color: #002E5D; background-color: #eef2f7;"><h3 style="display: inline; margin: 0; padding: 0; font-size: inherit; color: inherit; font-weight: inherit;">Policy block 1</h3></summary>
+<div style="padding: 6px 20px 14px 20px;">
+<p style="line-height: 1.7; color: #2b3440;"><!-- REPLACE: paste your institution's required syllabus statement here verbatim -->Paste the required verbatim statement here.</p>
+</div>
+</details>
+
+<details style="margin-bottom: 8px; border: 1px solid #d8dee6; border-left: 5px solid #002E5D; border-radius: 4px; background-color: #ffffff;">
+<summary style="cursor: pointer; padding: 12px 15px; font-size: 1.02em; font-weight: bold; color: #002E5D; background-color: #eef2f7;"><h3 style="display: inline; margin: 0; padding: 0; font-size: inherit; color: inherit; font-weight: inherit;">Policy block 2</h3></summary>
+<div style="padding: 6px 20px 14px 20px;">
+<p style="line-height: 1.7; color: #2b3440;"><!-- REPLACE -->Paste statement here.</p>
+</div>
+</details>
+
+<!-- Add more policy <details> blocks by copying one above. -->

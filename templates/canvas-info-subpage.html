@@ -1,0 +1,78 @@
+<!-- ===================================================================
+     CANVAS INFO SUB-PAGE — TEMPLATE
+     ===================================================================
+
+     Archetype: standalone sub-page that the Course Home links to.
+     Not collapsible. Uses H2 section dividers with optional jump-link
+     row at the top. Good shape for pages like:
+       - Discord &amp; TAs
+       - Lab Help / Assignment Help
+       - Policies
+       - Getting help
+
+     HOW TO USE
+       1. Copy this file into your course's pages/ folder with a
+          descriptive name (e.g. canvas-ta-page.html).
+       2. Find-and-replace every /courses/COURSE_ID/ with your real
+          Canvas course id.
+       3. Keep the jump-link row only if the page is long enough
+          to need it — delete it on a 2-section page.
+       4. Add/delete sections by copying one <h2> + its body.
+     =================================================================== -->
+
+<!-- ============ HEADER BANNER ============ -->
+<div style="background-color: #002E5D; color: #ffffff; padding: 24px 28px; border-radius: 6px; margin-bottom: 18px;">
+<h1 style="color: #ffffff; margin: 0 0 8px 0; font-size: 1.8em; line-height: 1.2;"><!-- REPLACE: page title -->Page Title</h1>
+<p style="color: #c3d3e4; margin: 0; font-size: 1.05em; line-height: 1.5;"><!-- REPLACE: one-sentence subtitle -->One-sentence subtitle for the page.</p>
+</div>
+
+<!-- ============ JUMP-LINK ROW (optional; delete if the page is short) ============ -->
+<p style="margin: 0 0 22px 0;">
+<a href="#section-one" style="display: inline-block; background-color: #eef2f7; color: #002E5D; border: 1px solid #d8dee6; border-radius: 4px; padding: 10px 18px; margin-right: 6px; margin-bottom: 6px; text-decoration: none; font-weight: bold;">Section one &darr;</a>
+<a href="#section-two" style="display: inline-block; background-color: #eef2f7; color: #002E5D; border: 1px solid #d8dee6; border-radius: 4px; padding: 10px 18px; margin-right: 6px; margin-bottom: 6px; text-decoration: none; font-weight: bold;">Section two &darr;</a>
+<a href="#section-three" style="display: inline-block; background-color: #eef2f7; color: #002E5D; border: 1px solid #d8dee6; border-radius: 4px; padding: 10px 18px; margin-right: 6px; margin-bottom: 6px; text-decoration: none; font-weight: bold;">Section three &darr;</a>
+</p>
+
+<!-- ============ SECTION ONE ============ -->
+<h2 id="section-one" style="color: #002E5D; border-bottom: 2px solid #002E5D; padding-bottom: 7px; margin-top: 20px; margin-bottom: 14px; font-size: 1.45em;"><!-- REPLACE -->Section one title</h2>
+
+<p style="line-height: 1.7; color: #2b3440; margin-top: 0;"><!-- REPLACE: paragraph -->Opening paragraph for section one.</p>
+
+<!-- Primary button — use once per page for the dominant action -->
+<p style="margin: 18px 0 24px 0;"><a href="#" style="display: inline-block; background-color: #002E5D; color: #ffffff; padding: 13px 26px; border-radius: 4px; text-decoration: none; font-weight: bold; font-size: 1.05em;">Primary action &rarr;</a></p>
+
+<!-- ============ SECTION TWO (with a table) ============ -->
+<h2 id="section-two" style="color: #002E5D; border-bottom: 2px solid #002E5D; padding-bottom: 7px; margin-top: 34px; margin-bottom: 14px; font-size: 1.45em;"><!-- REPLACE -->Section two title</h2>
+
+<p style="line-height: 1.7; color: #2b3440; margin-top: 0;"><!-- REPLACE -->Framing paragraph.</p>
+
+<table style="width: 100%; margin: 16px 0 0 0;"><caption style="position: absolute; left: -10000px;">Table description</caption>
+<tbody>
+<!-- REPLACE: table rows -->
+<tr>
+<th scope="row" style="padding: 10px 14px 10px 0; border-bottom: 1px solid #e4e8ee; color: #002E5D; font-weight: bold; width: 34%;">Row label</th>
+<td style="padding: 10px 0; border-bottom: 1px solid #e4e8ee; color: #2b3440;">Row content.</td>
+</tr>
+<tr>
+<th scope="row" style="padding: 10px 14px 10px 0; border-bottom: 1px solid #e4e8ee; color: #002E5D; font-weight: bold;">Row label</th>
+<td style="padding: 10px 0; border-bottom: 1px solid #e4e8ee; color: #2b3440;">Row content.</td>
+</tr>
+</tbody>
+</table>
+
+<!-- Inline amber warning example -->
+<div style="background-color: #fdf6e3; border: 1px solid #e8d9a8; border-left: 5px solid #c99700; border-radius: 4px; padding: 14px 18px; margin-top: 18px;">
+<p style="margin: 0; line-height: 1.7; color: #4a4130;"><strong>Short label:</strong> one-sentence warning or clarification.</p>
+</div>
+
+<!-- ============ SECTION THREE (with a secondary button) ============ -->
+<h2 id="section-three" style="color: #002E5D; border-bottom: 2px solid #002E5D; padding-bottom: 7px; margin-top: 34px; margin-bottom: 14px; font-size: 1.45em;"><!-- REPLACE -->Section three title</h2>
+
+<p style="line-height: 1.7; color: #2b3440; margin-top: 0;"><!-- REPLACE -->Paragraph.</p>
+
+<p style="margin: 16px 0 0 0;"><a href="#" style="display: inline-block; background-color: #eef2f7; color: #002E5D; border: 1px solid #d8dee6; padding: 12px 22px; border-radius: 4px; text-decoration: none; font-weight: bold;">Secondary action &rarr;</a></p>
+
+<p style="line-height: 1.7; color: #5a6675; margin-top: 16px; font-size: 0.95em;"><!-- REPLACE: muted closing note -->Optional small footnote / caption.</p>
+
+<!-- ============ BACK TO HOME ============ -->
+<p style="margin-top: 32px; margin-bottom: 30px;"><a href="/courses/COURSE_ID/pages/course-home" style="display: inline-block; background-color: #002E5D; color: #ffffff; padding: 12px 24px; border-radius: 4px; text-decoration: none; font-weight: bold;">&larr; Back to Course Home</a></p>

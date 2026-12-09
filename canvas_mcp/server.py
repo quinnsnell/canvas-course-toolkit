@@ -1,0 +1,1098 @@
+#!/usr/bin/env python3
+"""Canvas Course Toolkit — MCP server (stdio transport).
+
+Low-level tools (Phase 2A):
+    read_class_yaml            dict of current course config
+    render_pages               run scripts/render.py
+    push_pages                 push rendered pages to Canvas (confirm required)
+    list_assignments           every assignment in the course
+    list_assignment_groups     groups + weights
+    at_risk_report             counts (opt-in names) of struggling students
+    fetch_page                 live body of a Canvas page
+    map_assignment_ids         propose + (with confirm) write canvas id mapping
+
+Each destructive tool defaults to a dry-run and requires an explicit
+`confirm=True` to actually commit. Each PII-bearing tool defaults to
+aggregates and requires an explicit `include_names=True` to return
+student-level detail.
+
+Run:
+    python3 canvas_mcp/server.py        # starts stdio transport
+
+Claude Desktop / ChatGPT Enterprise configure this as an MCP server
+by pointing at the above command. See README.md.
+"""
+from __future__ import annotations
+
+import io
+import subprocess
+import sys
+from collections import defaultdict
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent
+sys.path.insert(0, str(ROOT / "scripts"))
+
+from mcp.server.mcpserver import MCPServer
+
+from _common import load_env, api, paginate, active_student_ids  # noqa: E402
+
+from ruamel.yaml import YAML  # noqa: E402
+
+# ------------------------------------------------------------
+# Paths
+# ------------------------------------------------------------
+COURSE_INFO = ROOT / "course-info"
+CLASS_YAML  = COURSE_INFO / "class.yaml"
+PAGES_OUT   = COURSE_INFO / "pages"
+
+
+# ------------------------------------------------------------
+# Helpers
+# ------------------------------------------------------------
+def _load_yaml() -> dict:
+    yaml = YAML(typ="rt")
+    return yaml.load(CLASS_YAML.read_text(encoding="utf-8"))
+
+
+def _course_id() -> str:
+    cfg = _load_yaml()
+    return str(cfg["course"]["canvas"]["course_id"])
+
+
+def _ensure_env():
+    """Load CANVAS_HOST/TOKEN from .env (course id comes from class.yaml)."""
+    load_env()
+
+
+def _parse_iso(s: str | None) -> datetime | None:
+    if not s:
+        return None
+    return datetime.fromisoformat(s.replace("Z", "+00:00"))
+
+
+def _dump_yaml(doc) -> str:
+    yaml = YAML(typ="rt")
+    buf = io.StringIO()
+    yaml.dump(doc, buf)
+    return buf.getvalue()
+
+
+def _yaml_write(mutator, confirm: bool, description: str) -> dict:
+    """Shared diff-and-commit pattern for every class.yaml write tool.
+
+    `mutator(doc)` modifies `doc` in place and returns a list of dicts
+    describing the change: [{"path": "...", "old": ..., "new": ...}, ...].
+    Empty list means no changes.
+
+    When confirm=False, return the proposed diff without writing. When
+    confirm=True, save class.yaml (preserving comments/formatting via
+    ruamel.yaml round-trip).
+    """
+    yaml = YAML(typ="rt")
+    doc = yaml.load(CLASS_YAML.read_text(encoding="utf-8"))
+    changes = mutator(doc)
+    if not changes:
+        return {"mode": "no changes", "description": description, "changes": []}
+    if not confirm:
+        return {
+            "mode":        "dry-run (set confirm=True to write class.yaml)",
+            "description": description,
+            "changes":     changes,
+        }
+    CLASS_YAML.write_text(_dump_yaml(doc), encoding="utf-8")
+    return {
+        "mode":        "written",
+        "description": description,
+        "changes":     changes,
+        "message":     f"Wrote {len(changes)} change(s) to {CLASS_YAML}.",
+    }
+
+
+# ------------------------------------------------------------
+# MCP server
+# ------------------------------------------------------------
+mcp = MCPServer(name="canvas-course-toolkit", version="0.1.0")
+
+
+# ============================================================
+# TOOL: read_class_yaml
+# ============================================================
+@mcp.tool(description="Return the full class.yaml of the current course as a nested dict. "
+                      "This is the single source of truth for the course's static config: "
+                      "title, instructor, grading, late policy, AI policy, labs, exams, "
+                      "Discord invite, assignment-id mappings, and institutional "
+                      "boilerplate. Read this first in any conversation that will "
+                      "modify the course or render pages.")
+def read_class_yaml() -> dict:
+    cfg = _load_yaml()
+    # Convert ruamel's CommentedMap to plain dict for JSON serialisation.
+    import json
+    return json.loads(json.dumps(cfg, default=str))
+
+
+# ============================================================
+# TOOL: render_pages
+# ============================================================
+@mcp.tool(description="Regenerate course-info/pages/ from class.yaml + templates + "
+                      "pages-src. Returns the list of files produced and their sizes. "
+                      "Does not touch Canvas. Safe to run anytime; idempotent.")
+def render_pages(only: str | None = None) -> dict:
+    cmd = [sys.executable, str(ROOT / "scripts" / "render.py")]
+    if only:
+        cmd += ["--only", only]
+    result = subprocess.run(cmd, capture_output=True, text=True, cwd=ROOT)
+    return {
+        "exit_code": result.returncode,
+        "stdout":    result.stdout,
+        "stderr":    result.stderr,
+    }
+
+
+# ============================================================
+# TOOL: push_pages   (destructive — confirm required)
+# ============================================================
+@mcp.tool(description="Push the rendered pages in course-info/pages/ to Canvas. "
+                      "DESTRUCTIVE — overwrites whatever is live on Canvas for each "
+                      "page's slug. By default this is a DRY RUN that shows what "
+                      "would change. Set confirm=True to actually push. "
+                      "`publish=True` publishes each page after upload; otherwise "
+                      "leaves each page's publish state as-is. `only` limits to one "
+                      "filename (e.g. canvas-ml-homepage.html).")
+def push_pages(
+    confirm: bool = False,
+    publish: bool = False,
+    only: str | None = None,
+) -> dict:
+    cmd = [sys.executable, str(ROOT / "scripts" / "push_to_canvas.py")]
+    if not confirm:
+        cmd.append("--dry-run")
+    if publish:
+        cmd.append("--publish")
+    if only:
+        cmd += ["--only", only]
+    result = subprocess.run(cmd, capture_output=True, text=True, cwd=ROOT)
+    return {
+        "confirmed": confirm,
+        "mode":      "live push" if confirm else "dry-run (set confirm=True to push)",
+        "exit_code": result.returncode,
+        "stdout":    result.stdout,
+        "stderr":    result.stderr,
+    }
+
+
+# ============================================================
+# TOOL: list_assignments
+# ============================================================
+@mcp.tool(description="List every assignment in the course, with Canvas id, "
+                      "assignment-group name, points possible, due date, and "
+                      "publish state. Use this to look up ids for other tools "
+                      "or to verify what's on Canvas vs. class.yaml.")
+def list_assignments(unpublished_only: bool = False) -> list:
+    _ensure_env()
+    cid = _course_id()
+    groups = paginate(f"/courses/{cid}/assignment_groups?include[]=assignments&per_page=50")
+    out = []
+    for g in groups:
+        for a in g.get("assignments", []):
+            if unpublished_only and a.get("published"):
+                continue
+            out.append({
+                "id":              a["id"],
+                "name":            a["name"],
+                "group":           g["name"],
+                "points_possible": a.get("points_possible"),
+                "due_at":          a.get("due_at"),
+                "published":       a.get("published"),
+            })
+    return out
+
+
+# ============================================================
+# TOOL: list_assignment_groups
+# ============================================================
+@mcp.tool(description="List assignment groups with their group weight, "
+                      "assignment count, and total points possible. Useful "
+                      "for auditing that class.yaml's grading breakdown "
+                      "matches what Canvas has.")
+def list_assignment_groups() -> list:
+    _ensure_env()
+    cid = _course_id()
+    groups = paginate(f"/courses/{cid}/assignment_groups?include[]=assignments&per_page=50")
+    return [
+        {
+            "id":                g["id"],
+            "name":              g["name"],
+            "group_weight":      g.get("group_weight"),
+            "assignment_count":  len(g.get("assignments", [])),
+            "total_points":      sum((a.get("points_possible") or 0) for a in g.get("assignments", [])),
+        }
+        for g in groups
+    ]
+
+
+# ============================================================
+# TOOL: fetch_page
+# ============================================================
+@mcp.tool(description="Fetch the current live body of a Canvas page or the "
+                      "Syllabus. Pass the page's slug (e.g. 'course-home', "
+                      "'exam-study-guides') or 'syllabus' for the syllabus tab. "
+                      "Returns the HTML as stored on Canvas RIGHT NOW — which "
+                      "may differ from what's in course-info/pages/ if someone "
+                      "edited the page in Canvas's Rich Content Editor.")
+def fetch_page(slug: str) -> dict:
+    _ensure_env()
+    cid = _course_id()
+    if slug == "syllabus":
+        body, _ = api("GET", f"/courses/{cid}?include[]=syllabus_body")
+        return {"slug": "syllabus", "title": "Syllabus", "body": body.get("syllabus_body", "") or ""}
+    body, _ = api("GET", f"/courses/{cid}/pages/{slug}")
+    return {"slug": body.get("url"), "title": body.get("title"), "body": body.get("body", "") or ""}
+
+
+# ============================================================
+# TOOL: at_risk_report   (PII — names are opt-in)
+# ============================================================
+@mcp.tool(description="Flag students struggling on four dimensions: overall "
+                      "course grade, labs group %, zybooks group %, and in-class "
+                      "quiz attendance (fraction of past-due quizzes submitted). "
+                      "By DEFAULT returns aggregate counts only — no student "
+                      "names. Set include_names=True to also return per-student "
+                      "detail (PII — keep local, do not paste into untrusted "
+                      "chats). Thresholds are percentages below which a student "
+                      "is flagged on that dimension.")
+def at_risk_report(
+    overall_threshold: float = 70.0,
+    lab_threshold: float = 70.0,
+    zybooks_threshold: float = 70.0,
+    quiz_attendance_threshold: float = 50.0,
+    labs_group: str = "Labs",
+    zybooks_group: str = "Zybooks",
+    quiz_group: str = "Quiz",
+    include_names: bool = False,
+) -> dict:
+    _ensure_env()
+    cid = _course_id()
+
+    # 1. Active student enrollments + current grade.
+    enrollments = paginate(
+        f"/courses/{cid}/enrollments"
+        f"?type[]=StudentEnrollment&state[]=active"
+        f"&include[]=user&include[]=grades&per_page=100"
+    )
+    students = {}
+    for e in enrollments:
+        uid = e["user_id"]
+        if uid in students:
+            continue
+        u = e.get("user") or {}
+        students[uid] = {
+            "user_id":       uid,
+            "name":          u.get("sortable_name") or u.get("name") or f"user_id={uid}",
+            "current_score": (e.get("grades") or {}).get("current_score"),
+        }
+
+    # 2. Groups.
+    groups = paginate(f"/courses/{cid}/assignment_groups?include[]=assignments&per_page=50")
+    def find_group(n):
+        for g in groups:
+            if g["name"].strip().lower() == n.strip().lower():
+                return g
+        return None
+    labs_g = find_group(labs_group)
+    zy_g   = find_group(zybooks_group)
+    quiz_g = find_group(quiz_group)
+    missing = []
+    for label, g, n in [("labs", labs_g, labs_group),
+                        ("zybooks", zy_g, zybooks_group),
+                        ("quiz", quiz_g, quiz_group)]:
+        if g is None:
+            missing.append(f"{label} group {n!r}")
+    if missing:
+        return {
+            "error": f"Assignment groups not found: {', '.join(missing)}. "
+                     f"Groups present: {[gg['name'] for gg in groups]}"
+        }
+
+    now = datetime.now(timezone.utc)
+    def past_due(group):
+        return [
+            a for a in group.get("assignments", [])
+            if a.get("published") and (_parse_iso(a.get("due_at")) is None or _parse_iso(a.get("due_at")) <= now)
+        ]
+    labs_due = past_due(labs_g)
+    zy_due   = past_due(zy_g)
+    quiz_due = past_due(quiz_g)
+
+    # 3. Aggregate per student.
+    stats = {uid: {"labs_score": 0.0, "labs_poss": 0.0,
+                   "zy_score":   0.0, "zy_poss":   0.0,
+                   "quiz_taken": 0}
+             for uid in students}
+    def collect(assns, score_k, poss_k, taken_k=None):
+        for a in assns:
+            pp = a.get("points_possible") or 0
+            if pp <= 0 and taken_k is None:
+                continue
+            subs = paginate(f"/courses/{cid}/assignments/{a['id']}/submissions?per_page=100")
+            for s in subs:
+                uid = s["user_id"]
+                if uid not in stats:
+                    continue
+                score, submitted = s.get("score"), s.get("submitted_at")
+                if score_k:
+                    if score is not None:
+                        stats[uid][score_k] += score
+                        stats[uid][poss_k]  += pp
+                    elif not submitted:
+                        stats[uid][poss_k]  += pp
+                if taken_k and submitted:
+                    stats[uid][taken_k] += 1
+    collect(labs_due, "labs_score", "labs_poss")
+    collect(zy_due,   "zy_score",   "zy_poss")
+    collect(quiz_due, "", "", taken_k="quiz_taken")
+
+    n_quiz_due = len(quiz_due)
+
+    # 4. Classify.
+    for uid, st in stats.items():
+        s = students[uid]
+        s["labs_pct"]   = (st["labs_score"] / st["labs_poss"] * 100) if st["labs_poss"] else None
+        s["zy_pct"]     = (st["zy_score"]   / st["zy_poss"]   * 100) if st["zy_poss"]   else None
+        s["quiz_taken"] = st["quiz_taken"]
+        s["quiz_pct"]   = (st["quiz_taken"] / n_quiz_due * 100) if n_quiz_due else None
+        flags = []
+        if s["current_score"] is not None and s["current_score"] < overall_threshold:
+            flags.append("OVERALL")
+        if s["labs_pct"] is not None and s["labs_pct"] < lab_threshold:
+            flags.append("LABS")
+        if s["zy_pct"] is not None and s["zy_pct"] < zybooks_threshold:
+            flags.append("ZYBOOKS")
+        if s["quiz_pct"] is not None and s["quiz_pct"] < quiz_attendance_threshold:
+            flags.append("QUIZZES")
+        s["flags"] = flags
+
+    counts = defaultdict(int)
+    for s in students.values():
+        for f in s["flags"]:
+            counts[f] += 1
+        if len(s["flags"]) >= 2:
+            counts["MULTI"] += 1
+
+    summary = {
+        "active_students":     len(students),
+        "past_due_labs":       len(labs_due),
+        "past_due_zybooks":    len(zy_due),
+        "past_due_quizzes":    len(quiz_due),
+        "thresholds": {
+            "overall":          overall_threshold,
+            "labs":             lab_threshold,
+            "zybooks":          zybooks_threshold,
+            "quiz_attendance":  quiz_attendance_threshold,
+        },
+        "flag_counts": {
+            "OVERALL": counts["OVERALL"],
+            "LABS":    counts["LABS"],
+            "ZYBOOKS": counts["ZYBOOKS"],
+            "QUIZZES": counts["QUIZZES"],
+            "MULTI":   counts["MULTI"],
+        },
+    }
+    if not include_names:
+        return {"summary": summary, "names_included": False}
+
+    # Opt-in detail.
+    def details_for(flag):
+        return [
+            {"name": s["name"], "user_id": s["user_id"],
+             "overall": round(s["current_score"], 1) if s["current_score"] is not None else None,
+             "labs_pct": round(s["labs_pct"], 1) if s["labs_pct"] is not None else None,
+             "zybooks_pct": round(s["zy_pct"], 1) if s["zy_pct"] is not None else None,
+             "quiz_attended": s["quiz_taken"], "quiz_total": n_quiz_due}
+            for s in students.values() if flag in s["flags"]
+        ]
+    return {
+        "summary":        summary,
+        "names_included": True,
+        "overall":  details_for("OVERALL"),
+        "labs":     details_for("LABS"),
+        "zybooks":  details_for("ZYBOOKS"),
+        "quizzes":  details_for("QUIZZES"),
+        "multi":    [
+            {"name": s["name"], "user_id": s["user_id"], "flags": s["flags"]}
+            for s in students.values() if len(s["flags"]) >= 2
+        ],
+    }
+
+
+# ============================================================
+# TOOL: map_assignment_ids   (writes class.yaml — confirm required)
+# ============================================================
+@mcp.tool(description="For each symbolic name in class.yaml's canvas_assignment_ids "
+                      "section, find the matching Canvas assignment by title (fuzzy "
+                      "substring match) and propose the current Canvas id. "
+                      "Default is DRY-RUN — returns the proposed mapping without "
+                      "writing. Set confirm=True to write the new mapping back "
+                      "into class.yaml (preserving comments and formatting). "
+                      "Run this after cloning the toolkit into a new course or "
+                      "at the start of a new semester when assignment ids have "
+                      "changed.")
+def map_assignment_ids(confirm: bool = False) -> dict:
+    _ensure_env()
+    cfg = _load_yaml()
+    cid = str(cfg["course"]["canvas"]["course_id"])
+    current = dict(cfg.get("canvas_assignment_ids") or {})
+
+    # Pretty names for the LLM to match against Canvas's titles.
+    # Symbolic → likely substring in the assignment name.
+    hints = {
+        "ai_policy_exam":         ["ai policy"],
+        "midterm_testing_center": ["midterm - testing center", "midterm - tc", "midterm testing"],
+        "final":                  ["final"],
+        "lab_late_days":          ["lab late day", "lab late days"],
+        "zybook_late_days":       ["zybook late day", "zybook late days", "zybooks late day"],
+    }
+
+    all_assns = paginate(f"/courses/{cid}/assignments?per_page=100")
+    def match(sym):
+        tried = hints.get(sym, [sym.replace("_", " ")])
+        for needle in tried:
+            for a in all_assns:
+                if needle.lower() in a["name"].lower():
+                    return a
+        return None
+
+    proposed = {}
+    unmatched = []
+    for sym in current:
+        m = match(sym)
+        if m is None:
+            unmatched.append(sym)
+            proposed[sym] = {"old": current[sym], "new": None, "name": None}
+        else:
+            proposed[sym] = {"old": current[sym], "new": m["id"], "name": m["name"]}
+
+    diff = [sym for sym, p in proposed.items() if p["new"] is not None and p["new"] != p["old"]]
+
+    if not confirm:
+        return {
+            "mode": "dry-run (set confirm=True to write class.yaml)",
+            "course_id": cid,
+            "proposed": proposed,
+            "would_change": diff,
+            "unmatched":    unmatched,
+        }
+
+    # Commit: write new ids into class.yaml, preserve comments/format.
+    yaml = YAML(typ="rt")
+    doc = yaml.load(CLASS_YAML.read_text(encoding="utf-8"))
+    for sym, p in proposed.items():
+        if p["new"] is not None:
+            doc["canvas_assignment_ids"][sym] = p["new"]
+    buf = io.StringIO()
+    yaml.dump(doc, buf)
+    CLASS_YAML.write_text(buf.getvalue(), encoding="utf-8")
+
+    return {
+        "mode":      "written",
+        "course_id": cid,
+        "changed":   diff,
+        "unmatched": unmatched,
+        "message":   f"Wrote {len(diff)} id(s) into {CLASS_YAML}.",
+    }
+
+
+# ============================================================
+# PHASE 2B — mid-level write tools
+# All destructive tools default to confirm=False (dry-run).
+# ============================================================
+
+
+# ============================================================
+# TOOL: set_instructor
+# ============================================================
+@mcp.tool(description="Update the course instructor's name, email, and/or "
+                      "meeting note in class.yaml. Any argument left unset "
+                      "is not changed. Returns a diff and writes only when "
+                      "confirm=True.")
+def set_instructor(
+    name: str | None = None,
+    email: str | None = None,
+    meeting_note: str | None = None,
+    confirm: bool = False,
+) -> dict:
+    def mutate(doc):
+        changes = []
+        inst = doc["instructor"]
+        for k, v in [("name", name), ("email", email), ("meeting_note", meeting_note)]:
+            if v is not None and inst.get(k) != v:
+                changes.append({"path": f"instructor.{k}", "old": inst.get(k), "new": v})
+                inst[k] = v
+        return changes
+    return _yaml_write(mutate, confirm, "update instructor fields")
+
+
+# ============================================================
+# TOOL: set_course
+# ============================================================
+@mcp.tool(description="Update basic course metadata in class.yaml: code "
+                      "(e.g. 'CS 270'), title, term (e.g. 'Winter 2027'), "
+                      "or tagline (the subtitle shown under the home-page "
+                      "banner). Any argument left unset is not changed.")
+def set_course(
+    code: str | None = None,
+    title: str | None = None,
+    term: str | None = None,
+    tagline: str | None = None,
+    confirm: bool = False,
+) -> dict:
+    def mutate(doc):
+        changes = []
+        c = doc["course"]
+        for k, v in [("code", code), ("title", title), ("term", term), ("tagline", tagline)]:
+            if v is not None and c.get(k) != v:
+                changes.append({"path": f"course.{k}", "old": c.get(k), "new": v})
+                c[k] = v
+        return changes
+    return _yaml_write(mutate, confirm, "update course metadata")
+
+
+# ============================================================
+# TOOL: set_canvas
+# ============================================================
+@mcp.tool(description="Update the Canvas connection info in class.yaml: host "
+                      "(e.g. 'byu.instructure.com') and/or course_id (the "
+                      "numeric id in the URL). Use this when forking the "
+                      "course for a new semester — the course_id changes each "
+                      "term because Canvas creates a fresh shell.")
+def set_canvas(
+    host: str | None = None,
+    course_id: int | None = None,
+    confirm: bool = False,
+) -> dict:
+    def mutate(doc):
+        changes = []
+        cv = doc["course"]["canvas"]
+        if host is not None and cv.get("host") != host:
+            changes.append({"path": "course.canvas.host", "old": cv.get("host"), "new": host})
+            cv["host"] = host
+        if course_id is not None and cv.get("course_id") != course_id:
+            changes.append({"path": "course.canvas.course_id", "old": cv.get("course_id"), "new": course_id})
+            cv["course_id"] = course_id
+        return changes
+    return _yaml_write(mutate, confirm, "update Canvas connection info")
+
+
+# ============================================================
+# TOOL: set_grading_breakdown
+# ============================================================
+@mcp.tool(description="Rewrite the grading.categories section of class.yaml. "
+                      "`categories` is a list of dicts: each needs "
+                      "{name, weight}, optionally sub/sub_home/sub_syllabus "
+                      "strings (shown beneath the category name in the "
+                      "grading table). Weights MUST sum to 100 or the tool "
+                      "refuses. After change, you typically also want to "
+                      "update canvas_assignment_groups to match (use "
+                      "set_canvas_assignment_group_weights), then render + "
+                      "push.")
+def set_grading_breakdown(categories: list[dict], confirm: bool = False) -> dict:
+    # Validate first.
+    total = sum((c.get("weight") or 0) for c in categories)
+    if total != 100:
+        return {"error": f"Weights must sum to 100 (got {total}). Nothing changed."}
+    def mutate(doc):
+        old = list(doc["grading"]["categories"])
+        doc["grading"]["categories"] = categories
+        if old == categories:
+            return []
+        return [{"path": "grading.categories", "old": old, "new": categories}]
+    return _yaml_write(mutate, confirm, "rewrite grading breakdown")
+
+
+# ============================================================
+# TOOL: add_lab
+# ============================================================
+@mcp.tool(description="Append a lab to class.yaml's labs.items list, or "
+                      "insert at a specific 0-based `position`. `github_url` "
+                      "and `colab_url` are shown as the lab's primary and "
+                      "secondary links on the home page.")
+def add_lab(
+    name: str,
+    github_url: str,
+    colab_url: str,
+    position: int | None = None,
+    confirm: bool = False,
+) -> dict:
+    def mutate(doc):
+        items = doc["labs"]["items"]
+        for existing in items:
+            if existing.get("name") == name:
+                return []  # duplicate — no-op
+        new = {"name": name, "github": github_url, "colab": colab_url}
+        if position is None:
+            items.append(new)
+            pos_desc = f"append (index {len(items)-1})"
+        else:
+            items.insert(position, new)
+            pos_desc = f"insert at index {position}"
+        return [{"path": f"labs.items[{pos_desc}]", "old": None, "new": new}]
+    return _yaml_write(mutate, confirm, f"add lab {name!r}")
+
+
+# ============================================================
+# TOOL: remove_lab
+# ============================================================
+@mcp.tool(description="Remove a lab from class.yaml's labs.items by name "
+                      "(exact match).")
+def remove_lab(name: str, confirm: bool = False) -> dict:
+    def mutate(doc):
+        items = doc["labs"]["items"]
+        for i, l in enumerate(items):
+            if l.get("name") == name:
+                old = dict(l)
+                del items[i]
+                return [{"path": f"labs.items[{i}]", "old": old, "new": None}]
+        return []
+    return _yaml_write(mutate, confirm, f"remove lab {name!r}")
+
+
+# ============================================================
+# TOOL: set_canvas_assignment_id
+# ============================================================
+@mcp.tool(description="Update one entry in class.yaml's canvas_assignment_ids "
+                      "map. Pass `symbolic_name` (e.g. 'ai_policy_exam') and "
+                      "the Canvas numeric id. For bulk mapping at the start "
+                      "of a new semester, use map_assignment_ids instead.")
+def set_canvas_assignment_id(
+    symbolic_name: str,
+    canvas_id: int,
+    confirm: bool = False,
+) -> dict:
+    def mutate(doc):
+        m = doc.setdefault("canvas_assignment_ids", {})
+        old = m.get(symbolic_name)
+        if old == canvas_id:
+            return []
+        m[symbolic_name] = canvas_id
+        return [{"path": f"canvas_assignment_ids.{symbolic_name}", "old": old, "new": canvas_id}]
+    return _yaml_write(mutate, confirm, f"set {symbolic_name} id")
+
+
+# ============================================================
+# TOOL: create_in_class_quiz   (Canvas-side — confirm required)
+# ============================================================
+@mcp.tool(description="Create a new Canvas quiz for an in-class attendance "
+                      "quiz, with the same conventions used across the "
+                      "course: unlimited attempts, keep highest, no shuffle, "
+                      "show correct answers, published immediately, assigned "
+                      "to the 'Quiz' assignment group. The unlock/lock window "
+                      "is the class period on `date` in `class_tz`. Does NOT "
+                      "add questions — use Canvas's UI or call this plus the "
+                      "Canvas Quizzes API separately. DESTRUCTIVE: creates a "
+                      "Canvas assignment. Dry-run by default.")
+def create_in_class_quiz(
+    title: str,
+    date: str,                           # YYYY-MM-DD, the class day
+    password: str,
+    class_time: str = "12:30-15:30",     # HH:MM-HH:MM
+    class_tz: str = "America/Denver",
+    group_name: str = "Quiz",
+    confirm: bool = False,
+) -> dict:
+    from zoneinfo import ZoneInfo
+    _ensure_env()
+    cid = _course_id()
+
+    try:
+        d = datetime.strptime(date, "%Y-%m-%d").date()
+        start_str, end_str = class_time.split("-")
+        start = datetime.strptime(start_str.strip(), "%H:%M").time()
+        end   = datetime.strptime(end_str.strip(),   "%H:%M").time()
+        tz = ZoneInfo(class_tz)
+        unlock = datetime.combine(d, start, tzinfo=tz).astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        lock   = datetime.combine(d, end,   tzinfo=tz).astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    except Exception as e:
+        return {"error": f"Bad date/time: {e}"}
+
+    # Look up the Quiz group id.
+    groups = paginate(f"/courses/{cid}/assignment_groups?per_page=50")
+    qg = next((g for g in groups if g["name"].strip().lower() == group_name.strip().lower()), None)
+    if qg is None:
+        return {"error": f"Assignment group {group_name!r} not found. Groups: {[g['name'] for g in groups]}"}
+
+    body = {
+        "quiz": {
+            "title": title,
+            "quiz_type": "assignment",
+            "assignment_group_id": qg["id"],
+            "shuffle_answers": False,
+            "scoring_policy": "keep_highest",
+            "allowed_attempts": -1,
+            "one_question_at_a_time": False,
+            "show_correct_answers": True,
+            "access_code": password,
+            "published": True,
+            "due_at": lock,
+            "unlock_at": unlock,
+            "lock_at": lock,
+        }
+    }
+
+    proposed = {
+        "course_id": cid,
+        "group":     {"id": qg["id"], "name": qg["name"]},
+        "quiz":      body["quiz"],
+    }
+    if not confirm:
+        return {"mode": "dry-run (set confirm=True to create)", "proposed": proposed}
+
+    created, _ = api("POST", f"/courses/{cid}/quizzes", body=body)
+    return {
+        "mode": "created",
+        "quiz_id":   created["id"],
+        "title":     created["title"],
+        "url":       created.get("html_url"),
+        "unlock_at": created.get("unlock_at"),
+        "lock_at":   created.get("lock_at"),
+    }
+
+
+# ============================================================
+# TOOL: audit_canvas_vs_yaml   (read-only)
+# ============================================================
+@mcp.tool(description="Compare live Canvas state against class.yaml and "
+                      "report any drift: assignment groups whose weight "
+                      "differs, symbolic assignment ids that no longer "
+                      "resolve, or Canvas assignments not referenced. Pure "
+                      "read; writes nothing. Run before and after any "
+                      "change to catch surprises.")
+def audit_canvas_vs_yaml() -> dict:
+    _ensure_env()
+    cfg = _load_yaml()
+    cid = str(cfg["course"]["canvas"]["course_id"])
+
+    live_groups = paginate(f"/courses/{cid}/assignment_groups?include[]=assignments&per_page=50")
+
+    # 1. Group weights
+    yaml_weights = dict(cfg.get("canvas_assignment_groups") or {})
+    live_weights = {g["name"]: g.get("group_weight") for g in live_groups}
+    weight_drift = []
+    for name, yw in yaml_weights.items():
+        lw = live_weights.get(name)
+        if lw is None:
+            weight_drift.append({"group": name, "yaml": yw, "canvas": None, "note": "group not found on Canvas"})
+        elif float(lw) != float(yw):
+            weight_drift.append({"group": name, "yaml": yw, "canvas": lw})
+    for name, lw in live_weights.items():
+        if name not in yaml_weights:
+            weight_drift.append({"group": name, "yaml": None, "canvas": lw, "note": "Canvas has a group not in yaml"})
+
+    # 2. Assignment id mapping
+    yaml_ids = dict(cfg.get("canvas_assignment_ids") or {})
+    live_ids = {a["id"] for g in live_groups for a in g.get("assignments", [])}
+    id_drift = []
+    for sym, canvas_id in yaml_ids.items():
+        if canvas_id not in live_ids:
+            id_drift.append({"symbol": sym, "yaml_id": canvas_id, "note": "id not present on Canvas"})
+
+    # 3. Grading breakdown consistency. Each grading category maps to a
+    # Canvas assignment group by canvas_group_name (or its display name
+    # if canvas_group_name is unset).
+    breakdown_drift = []
+    for c in cfg["grading"]["categories"]:
+        name = c["name"]
+        canvas_name = c.get("canvas_group_name", name)
+        yw = c["weight"]
+        cag = yaml_weights.get(canvas_name)
+        if cag is None:
+            breakdown_drift.append({"category": name, "canvas_group": canvas_name,
+                                    "grading": yw, "canvas_assignment_groups": None,
+                                    "note": "no matching entry in canvas_assignment_groups"})
+        elif float(cag) != float(yw):
+            breakdown_drift.append({"category": name, "canvas_group": canvas_name,
+                                    "grading": yw, "canvas_assignment_groups": cag})
+
+    ok = not (weight_drift or id_drift or breakdown_drift)
+    return {
+        "course_id":                cid,
+        "ok":                       ok,
+        "group_weight_drift":       weight_drift,
+        "assignment_id_drift":      id_drift,
+        "grading_vs_yaml_drift":    breakdown_drift,
+    }
+
+
+# ============================================================
+# PHASE 2C — course-building workflows
+# ============================================================
+
+
+# ============================================================
+# TOOL: start_new_course   (destructive — overwrites class.yaml)
+# ============================================================
+@mcp.tool(description="Initialize course-info/class.yaml for a NEW course. "
+                      "Overwrites the current class.yaml with a skeleton: the "
+                      "identity fields (code, title, term, instructor, Canvas "
+                      "connection, institution) are set from arguments; "
+                      "everything else (grading breakdown, labs, exams, AI "
+                      "policy, Discord, etc.) starts empty and is meant to be "
+                      "filled in with subsequent set_*/add_* tool calls. "
+                      "DESTRUCTIVE — refuses if class.yaml already exists and "
+                      "contains a non-stub course unless force=True.")
+def start_new_course(
+    code: str,
+    title: str,
+    term: str,
+    canvas_host: str,
+    canvas_course_id: int,
+    instructor_name: str,
+    instructor_email: str,
+    institution: str = "BYU",
+    boilerplate: str = "byu",
+    force: bool = False,
+    confirm: bool = False,
+) -> dict:
+    import jinja2
+
+    # Safety: if class.yaml exists with a filled-in course_id, require force.
+    existing_course_id = None
+    existing_code = None
+    if CLASS_YAML.exists():
+        try:
+            doc = _load_yaml()
+            existing_course_id = doc.get("course", {}).get("canvas", {}).get("course_id")
+            existing_code = doc.get("course", {}).get("code")
+        except Exception:
+            pass
+
+    if existing_course_id and existing_course_id != 0 and not force:
+        return {
+            "error": (
+                f"class.yaml already exists for {existing_code!r} "
+                f"(course_id={existing_course_id}). Pass force=True to "
+                f"overwrite. For an existing course's new semester, "
+                f"prefer fork_course_for_new_semester."
+            ),
+        }
+
+    tmpl_path = ROOT / "templates" / "class.yaml.j2"
+    env = jinja2.Environment(autoescape=False, keep_trailing_newline=True)
+    rendered = env.from_string(tmpl_path.read_text(encoding="utf-8")).render(
+        code=code,
+        title=title,
+        term=term,
+        canvas_host=canvas_host,
+        canvas_course_id=canvas_course_id,
+        instructor_name=instructor_name,
+        instructor_email=instructor_email,
+        institution=institution,
+        boilerplate=boilerplate,
+    )
+
+    proposed = {
+        "path":   str(CLASS_YAML),
+        "size":   len(rendered.encode("utf-8")),
+        "course": {"code": code, "title": title, "term": term,
+                   "canvas_host": canvas_host, "canvas_course_id": canvas_course_id},
+        "instructor": {"name": instructor_name, "email": instructor_email},
+        "institution": {"name": institution, "boilerplate": boilerplate},
+        "replaces": {"code": existing_code, "course_id": existing_course_id} if existing_code else None,
+    }
+    if not confirm:
+        return {
+            "mode":     "dry-run (set confirm=True to overwrite class.yaml)",
+            "proposed": proposed,
+            "next_steps": [
+                "set_grading_breakdown    — define category weights",
+                "add_lab                   — add each lab",
+                "set_ai_policy             — write the AI policy fine/not-fine lists",
+                "set_late_policy           — set the late-day rules",
+                "set_discord               — Discord invite + TA hours link",
+                "map_assignment_ids        — after creating Canvas assignments, map their ids",
+                "render_pages + push_pages — once populated, build and push",
+            ],
+        }
+
+    CLASS_YAML.write_text(rendered, encoding="utf-8")
+    return {"mode": "written", "proposed": proposed,
+            "message": f"Initialized {CLASS_YAML}. Next: use set_*/add_* tools to fill in details."}
+
+
+# ============================================================
+# TOOL: fork_course_for_new_semester
+# ============================================================
+@mcp.tool(description="Update class.yaml for a new semester of the SAME "
+                      "course. Swaps term, Canvas course_id, and optionally "
+                      "instructor and Discord invite. Everything else "
+                      "(grading, AI policy, labs, exams, boilerplate) stays. "
+                      "After the swap, call map_assignment_ids(confirm=True) "
+                      "to resolve Canvas's new per-semester assignment ids. "
+                      "Dry-run by default.")
+def fork_course_for_new_semester(
+    term: str,
+    canvas_course_id: int,
+    instructor_name: str | None = None,
+    instructor_email: str | None = None,
+    discord_invite_url: str | None = None,
+    discord_server_name: str | None = None,
+    discord_ta_hours_url: str | None = None,
+    confirm: bool = False,
+) -> dict:
+    def mutate(doc):
+        changes = []
+        c = doc["course"]
+        if c.get("term") != term:
+            changes.append({"path": "course.term", "old": c.get("term"), "new": term})
+            c["term"] = term
+        if c["canvas"].get("course_id") != canvas_course_id:
+            changes.append({"path": "course.canvas.course_id",
+                            "old": c["canvas"].get("course_id"),
+                            "new": canvas_course_id})
+            c["canvas"]["course_id"] = canvas_course_id
+        if instructor_name is not None and doc["instructor"].get("name") != instructor_name:
+            changes.append({"path": "instructor.name",
+                            "old": doc["instructor"].get("name"), "new": instructor_name})
+            doc["instructor"]["name"] = instructor_name
+        if instructor_email is not None and doc["instructor"].get("email") != instructor_email:
+            changes.append({"path": "instructor.email",
+                            "old": doc["instructor"].get("email"), "new": instructor_email})
+            doc["instructor"]["email"] = instructor_email
+        d = doc.get("discord") or {}
+        for k, v in [("invite_url", discord_invite_url),
+                     ("server_name", discord_server_name),
+                     ("ta_hours", discord_ta_hours_url and {"spreadsheet_url": discord_ta_hours_url})]:
+            if v is None:
+                continue
+            if k == "ta_hours":
+                if d.get("ta_hours", {}).get("spreadsheet_url") != discord_ta_hours_url:
+                    changes.append({"path": "discord.ta_hours.spreadsheet_url",
+                                    "old": d.get("ta_hours", {}).get("spreadsheet_url"),
+                                    "new": discord_ta_hours_url})
+                    d.setdefault("ta_hours", {})["spreadsheet_url"] = discord_ta_hours_url
+            elif d.get(k) != v:
+                changes.append({"path": f"discord.{k}", "old": d.get(k), "new": v})
+                d[k] = v
+        return changes
+
+    result = _yaml_write(mutate, confirm, f"fork course to {term!r} (course_id={canvas_course_id})")
+    if confirm and result.get("mode") == "written":
+        result["next"] = (
+            "Call map_assignment_ids(confirm=True) to refresh canvas_assignment_ids "
+            "for the new Canvas shell, then render_pages + push_pages."
+        )
+    return result
+
+
+# ============================================================
+# TOOL: health_check   (read-only)
+# ============================================================
+@mcp.tool(description="Comprehensive readiness audit. Runs audit_canvas_vs_yaml "
+                      "plus checks that render.py produces output matching "
+                      "course-info/pages/, that the Canvas course is "
+                      "accessible, and that referenced Canvas assignment ids "
+                      "in class.yaml resolve to real assignments. Returns a "
+                      "list of findings — each with a severity "
+                      "('info'/'warn'/'error') and what to do about it. "
+                      "Pure read, no writes.")
+def health_check() -> dict:
+    _ensure_env()
+    cfg = _load_yaml()
+    cid = str(cfg["course"]["canvas"]["course_id"])
+    findings = []
+
+    # 1. Can we reach the course?
+    try:
+        course, _ = api("GET", f"/courses/{cid}")
+        if not course.get("workflow_state") in ("available", "completed"):
+            findings.append({"severity": "warn",
+                             "area":     "course_state",
+                             "message":  f"Canvas course state is {course.get('workflow_state')!r} — "
+                                         f"students may not see it until workflow_state is 'available'."})
+    except SystemExit as e:
+        findings.append({"severity": "error", "area": "canvas_connection",
+                         "message": f"Could not reach Canvas: {e}"})
+        return {"course_id": cid, "ok": False, "findings": findings}
+
+    # 2. Full drift audit.
+    live_groups = paginate(f"/courses/{cid}/assignment_groups?include[]=assignments&per_page=50")
+    yaml_weights = dict(cfg.get("canvas_assignment_groups") or {})
+    live_weights = {g["name"]: g.get("group_weight") for g in live_groups}
+    for name, yw in yaml_weights.items():
+        lw = live_weights.get(name)
+        if lw is None:
+            findings.append({"severity": "warn", "area": "group_missing",
+                             "message": f"Canvas has no assignment group named {name!r} "
+                                        f"(yaml says weight={yw}). Available: {list(live_weights)}"})
+        elif float(lw) != float(yw):
+            findings.append({"severity": "warn", "area": "group_weight_drift",
+                             "message": f"Group {name!r}: yaml weight={yw}, Canvas weight={lw}."})
+
+    # 3. Each symbolic assignment id must resolve on Canvas.
+    live_assn_ids = {a["id"] for g in live_groups for a in g.get("assignments", [])}
+    for sym, aid in (cfg.get("canvas_assignment_ids") or {}).items():
+        if aid not in live_assn_ids:
+            findings.append({"severity": "error", "area": "stale_assignment_id",
+                             "message": f"canvas_assignment_ids[{sym!r}] = {aid}, but Canvas has no "
+                                        f"assignment with that id. Run map_assignment_ids."})
+
+    # 4. Grading categories cover the right Canvas groups (via canvas_group_name).
+    for c in cfg["grading"]["categories"]:
+        name = c["name"]
+        canvas_name = c.get("canvas_group_name", name)
+        yw = c["weight"]
+        cag = yaml_weights.get(canvas_name)
+        if cag is None:
+            findings.append({"severity": "warn", "area": "grading_group_unlinked",
+                             "message": f"Grading category {name!r} points at Canvas group {canvas_name!r}, "
+                                        f"but that is not in canvas_assignment_groups."})
+        elif float(cag) != float(yw):
+            findings.append({"severity": "warn", "area": "grading_weight_mismatch",
+                             "message": f"Grading category {name!r} weight={yw} vs. "
+                                        f"canvas_assignment_groups[{canvas_name!r}]={cag}."})
+
+    # 5. Is course-info/pages/ in sync with class.yaml? (equivalent to render --check)
+    try:
+        result = subprocess.run(
+            [sys.executable, str(ROOT / "scripts" / "render.py"), "--check"],
+            capture_output=True, text=True, cwd=ROOT,
+        )
+        if result.returncode != 0:
+            findings.append({"severity": "warn", "area": "pages_out_of_sync",
+                             "message": "course-info/pages/ no longer matches class.yaml. "
+                                        "Run render_pages (and then push_pages when ready)."})
+    except Exception as e:
+        findings.append({"severity": "warn", "area": "render_check_failed",
+                         "message": f"Could not run render --check: {e}"})
+
+    # 6. Check that critical class.yaml fields are populated (not empty strings or empty lists).
+    required = [
+        ("course.title",        cfg["course"].get("title")),
+        ("course.tagline",      cfg["course"].get("tagline")),
+        ("instructor.name",     cfg["instructor"].get("name")),
+        ("instructor.email",    cfg["instructor"].get("email")),
+        ("grading.categories",  cfg["grading"].get("categories")),
+        ("discord.invite_url",  (cfg.get("discord") or {}).get("invite_url")),
+    ]
+    for path, val in required:
+        if not val:
+            findings.append({"severity": "warn", "area": "missing_field",
+                             "message": f"class.yaml {path} is empty; fill it in via a set_* tool."})
+
+    ok = not any(f["severity"] == "error" for f in findings)
+    return {
+        "course_id": cid,
+        "course_name": course.get("name"),
+        "ok": ok,
+        "finding_count": len(findings),
+        "findings": findings,
+    }
+
+
+# ------------------------------------------------------------
+# Entry point
+# ------------------------------------------------------------
+if __name__ == "__main__":
+    mcp.run("stdio")

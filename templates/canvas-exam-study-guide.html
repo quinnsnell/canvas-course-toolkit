@@ -1,0 +1,112 @@
+<!-- ===================================================================
+     CANVAS EXAM STUDY GUIDE — TEMPLATE
+     ===================================================================
+
+     Archetype: scannable reference. Deliberately NOT collapsible —
+     Canvas strips <details open>, and a study guide needs to be
+     Ctrl-F'd and printed end to end. Uses topic cards instead of
+     accordions.
+
+     HOW TO USE
+       1. Copy this file into your course's pages/ folder.
+       2. Find-and-replace every /courses/COURSE_ID/ with your real
+          Canvas course id.
+       3. Add or delete exams by copying one whole exam block
+          (<h2>...</h2> + topic card + two summary panels).
+       4. Inside each exam: add/delete topic sections by copying one
+          <h3> + <ul> pair.
+     =================================================================== -->
+
+<!-- ============ HEADER BANNER ============ -->
+<div style="background-color: #002E5D; color: #ffffff; padding: 24px 28px; border-radius: 6px; margin-bottom: 18px;">
+<h1 style="color: #ffffff; margin: 0 0 8px 0; font-size: 1.8em; line-height: 1.2;">Exam Study Guides</h1>
+<p style="color: #c3d3e4; margin: 0; font-size: 1.05em; line-height: 1.5;"><!-- REPLACE: subtitle -->Topic lists for the midterm and the final.</p>
+</div>
+
+<!-- ============ EXHAUSTIVENESS WARNING ============ -->
+<div style="background-color: #fdf6e3; border: 1px solid #e8d9a8; border-left: 5px solid #c99700; border-radius: 4px; padding: 14px 18px; margin-bottom: 20px;">
+<p style="margin: 0; line-height: 1.7; color: #4a4130;"><strong>These lists are not exhaustive.</strong> They are a starting point, not the boundary of what is fair game. You are responsible for the material in the readings and in lecture, so go through the class content on your own as well.</p>
+</div>
+
+<!-- ============ JUMP-LINK ROW ============ -->
+<p style="margin: 0 0 24px 0;">
+<a href="#midterm" style="display: inline-block; background-color: #eef2f7; color: #002E5D; border: 1px solid #d8dee6; border-radius: 4px; padding: 10px 20px; margin-right: 8px; text-decoration: none; font-weight: bold;">Midterm &darr;</a>
+<a href="#final" style="display: inline-block; background-color: #eef2f7; color: #002E5D; border: 1px solid #d8dee6; border-radius: 4px; padding: 10px 20px; text-decoration: none; font-weight: bold;">Final &darr;</a>
+</p>
+
+<!-- ============ MIDTERM BLOCK ================================
+     To add another exam, duplicate from <h2 id="..."> through the
+     "math" callout and change ids / titles.
+     ================================================================ -->
+<h2 id="midterm" style="color: #002E5D; border-bottom: 2px solid #002E5D; padding-bottom: 7px; margin-top: 34px; margin-bottom: 18px; font-size: 1.45em;">Midterm Review Guide</h2>
+
+<div style="border: 1px solid #d8dee6; border-left: 5px solid #002E5D; border-radius: 4px; padding: 4px 22px 18px 22px; background-color: #ffffff;">
+
+<!-- COPY ONE <h3> + <ul> BLOCK TO ADD A TOPIC -->
+<h3 style="margin: 18px 0 4px 0; color: #002E5D; font-size: 1.02em; font-weight: bold;"><!-- REPLACE: topic name -->Topic 1</h3>
+<ul style="margin: 0; padding-left: 22px; line-height: 1.75; color: #2b3440;">
+<!-- REPLACE: bullet list of sub-topics -->
+<li>Sub-topic</li>
+<li>Sub-topic</li>
+</ul>
+
+<h3 style="margin: 18px 0 4px 0; color: #002E5D; font-size: 1.02em; font-weight: bold;">Topic 2</h3>
+<ul style="margin: 0; padding-left: 22px; line-height: 1.75; color: #2b3440;">
+<li>Sub-topic</li>
+<li>Sub-topic</li>
+</ul>
+
+</div>
+
+<!-- Closing info panel: "be able to explain each topic" -->
+<div style="background-color: #eef2f7; border-left: 5px solid #002E5D; border-radius: 4px; padding: 14px 18px; margin-top: 14px;">
+<p style="margin: 0; line-height: 1.7; color: #2b3440;"><strong>For every topic above, be able to explain it conceptually and know the <em>why</em> behind it.</strong> For example: Why do we use regularization? Why do we use a train/test split?</p>
+</div>
+
+<!-- Closing amber callout: "know how to do the math" -->
+<div style="background-color: #fdf6e3; border: 1px solid #e8d9a8; border-left: 5px solid #c99700; border-radius: 4px; padding: 14px 18px; margin-top: 12px;">
+<h3 style="margin: 0 0 6px 0; font-weight: bold; color: #6b5200;">Know how to do the math for:</h3>
+<ul style="margin: 0; padding-left: 22px; line-height: 1.75; color: #4a4130;">
+<!-- REPLACE: math items (optional — delete if not applicable) -->
+<li>Math topic 1</li>
+<li>Math topic 2</li>
+</ul>
+</div>
+
+<!-- ============ FINAL BLOCK ================================
+     Use the "cumulative" callout if your final is cumulative.
+     ================================================================ -->
+<h2 id="final" style="color: #002E5D; border-bottom: 2px solid #002E5D; padding-bottom: 7px; margin-top: 40px; margin-bottom: 14px; font-size: 1.45em;">Final Exam Review Guide</h2>
+
+<!-- Optional: cumulative-final note (delete if your final is not cumulative) -->
+<div style="background-color: #fdf6e3; border: 1px solid #e8d9a8; border-left: 5px solid #c99700; border-radius: 4px; padding: 14px 18px; margin-bottom: 18px;">
+<p style="margin: 0; line-height: 1.7; color: #4a4130;"><strong>The final is cumulative.</strong> Part of the exam covers material from the first half of the semester, so work through the Midterm guide above as well.</p>
+</div>
+
+<div style="border: 1px solid #d8dee6; border-left: 5px solid #002E5D; border-radius: 4px; padding: 4px 22px 18px 22px; background-color: #ffffff;">
+
+<h3 style="margin: 18px 0 4px 0; color: #002E5D; font-size: 1.02em; font-weight: bold;">Topic 1</h3>
+<ul style="margin: 0; padding-left: 22px; line-height: 1.75; color: #2b3440;">
+<li>Sub-topic</li>
+</ul>
+
+<h3 style="margin: 18px 0 4px 0; color: #002E5D; font-size: 1.02em; font-weight: bold;">Topic 2</h3>
+<ul style="margin: 0; padding-left: 22px; line-height: 1.75; color: #2b3440;">
+<li>Sub-topic</li>
+</ul>
+
+</div>
+
+<div style="background-color: #eef2f7; border-left: 5px solid #002E5D; border-radius: 4px; padding: 14px 18px; margin-top: 14px;">
+<p style="margin: 0; line-height: 1.7; color: #2b3440;"><strong>For every topic above, be able to explain it conceptually and know the <em>why</em> behind it.</strong></p>
+</div>
+
+<div style="background-color: #fdf6e3; border: 1px solid #e8d9a8; border-left: 5px solid #c99700; border-radius: 4px; padding: 14px 18px; margin-top: 12px;">
+<h3 style="margin: 0 0 6px 0; font-weight: bold; color: #6b5200;">Know how to do the math for:</h3>
+<ul style="margin: 0; padding-left: 22px; line-height: 1.75; color: #4a4130;">
+<li>Math topic</li>
+</ul>
+</div>
+
+<!-- ============ BACK TO HOME ============ -->
+<p style="margin-top: 32px; margin-bottom: 30px;"><a href="/courses/COURSE_ID/pages/course-home" style="display: inline-block; background-color: #002E5D; color: #ffffff; padding: 12px 24px; border-radius: 4px; text-decoration: none; font-weight: bold;">&larr; Back to Course Home</a></p>

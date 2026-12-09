@@ -1,0 +1,287 @@
+<!-- ===================================================================
+     CANVAS COURSE HOME PAGE — REUSABLE TEMPLATE
+     ===================================================================
+
+     WHAT THIS IS
+     A styled Canvas home page you can adapt to any course. It gives you
+     a title banner, a short intro, an optional set of topic "pills," a
+     Start-here callout, a set of collapsible resource sections, and a
+     button that sends students into Modules.
+
+     ONE-TIME SETUP (paste into Canvas)
+       1. In Canvas: Pages → + Page → give it a title (e.g. "Course Home").
+       2. Click the </> button (bottom-right of the editor) to switch to
+          HTML view.
+       3. Copy EVERYTHING below the "===== TEMPLATE STARTS HERE =====" line
+          and paste it into that HTML view.
+       4. Save. Then Pages → ⋮ next to the page → Use as Front Page.
+       5. Settings → Course Details → Home Page → Front Page.
+
+     EDITING LATER (no HTML needed)
+       Once the page is pasted in, you can edit almost everything without
+       ever opening the </> view again:
+         • Rename a section:  click the section heading and retype.
+         • Edit body text:    expand the section, click, and type.
+         • Add links / lists: use the Canvas toolbar as normal.
+         • Delete a section:  click just above/below the section, use the
+                              Rich Content Editor's outline to select the
+                              whole grey block, and press Delete.
+         • Delete the topic pills, the Start-here box, or the Modules
+                              button the same way.
+
+     THINGS THAT NEED THE </> VIEW
+         • Adding a new collapsible section — copy one of the blocks
+           marked "COPY THIS WHOLE BLOCK TO ADD A SECTION" and paste it.
+         • Changing the color scheme — see PALETTE below.
+
+     PALETTE — CHANGE THE COLOR SCHEME
+     The design uses six colors. To rebrand for your institution, do a
+     find-and-replace on these hex codes across this file:
+
+       #1F3A5F   primary dark (banner, headings, section left-borders)
+       #eef2f7   panel fill (section header background, topic pills)
+       #d8dee6   panel border (section outline, table lines)
+       #2b3440   body text
+       #5a6675   secondary text (captions, subtle labels)
+       #fdf6e3 / #c99700 / #4a4130   amber callout (fill / accent / text)
+
+     WHY IT LOOKS THIS WAY (safe to skip)
+     Canvas strips <script> and <style> tags, so every rule below is an
+     inline style attribute. Collapsible sections use the native <details>
+     and <summary> elements — no JavaScript. Canvas also strips the
+     "open" attribute on <details>, so sections always start collapsed;
+     do not put critical warnings inside them.
+
+     =================================================================== -->
+
+<!-- ===================== TEMPLATE STARTS HERE ===================== -->
+
+<!-- ============ BANNER ============ -->
+<!-- Replace the title and tagline. The tagline is optional — delete the
+     <p> line if you don't want one. -->
+<div style="background-color: #1F3A5F; color: #ffffff; padding: 26px 28px; border-radius: 6px; margin-bottom: 20px;">
+<h1 style="color: #ffffff; margin: 0 0 8px 0; font-size: 1.9em; line-height: 1.2;">Course Title Goes Here</h1>
+<p style="color: #c3d3e4; margin: 0; font-size: 1.08em; line-height: 1.5;">A one-line tagline that tells students what this course is about.</p>
+</div>
+
+<!-- ============ INTRO PARAGRAPHS ============ -->
+<!-- One to three short paragraphs. Say what the course is, how students
+     will spend their time, and what to expect. -->
+<p style="font-size: 1.05em; line-height: 1.65; color: #2b3440;">Welcome. Write a short paragraph introducing the course &mdash; what it covers, why it matters, and what students will come away with. Two or three sentences is plenty.</p>
+
+<p style="line-height: 1.65; color: #2b3440;">Add a second paragraph if you want to say something about how the class runs. In-person vs. online, discussion-heavy vs. lab-heavy, expectations for participation &mdash; the sort of thing you would tell a student who asked, "what is this class like?"</p>
+
+<!-- ============ TOPIC PILLS (OPTIONAL) ============ -->
+<!-- Pill-shaped tags that summarize the topics covered. Great for a
+     content-heavy course. Delete this whole block if it doesn't fit. -->
+<p style="line-height: 1.65; color: #2b3440; margin-bottom: 4px;">Topics we cover:</p>
+
+<p style="line-height: 2.1; margin-top: 4px;">
+<span style="display: inline-block; background-color: #eef2f7; color: #1F3A5F; border: 1px solid #d8dee6; border-radius: 12px; padding: 3px 12px; margin-right: 6px; font-size: 0.92em;">Topic One</span>
+<span style="display: inline-block; background-color: #eef2f7; color: #1F3A5F; border: 1px solid #d8dee6; border-radius: 12px; padding: 3px 12px; margin-right: 6px; font-size: 0.92em;">Topic Two</span>
+<span style="display: inline-block; background-color: #eef2f7; color: #1F3A5F; border: 1px solid #d8dee6; border-radius: 12px; padding: 3px 12px; margin-right: 6px; font-size: 0.92em;">Topic Three</span>
+<span style="display: inline-block; background-color: #eef2f7; color: #1F3A5F; border: 1px solid #d8dee6; border-radius: 12px; padding: 3px 12px; margin-right: 6px; font-size: 0.92em;">Topic Four</span>
+<span style="display: inline-block; background-color: #eef2f7; color: #1F3A5F; border: 1px solid #d8dee6; border-radius: 12px; padding: 3px 12px; margin-right: 6px; font-size: 0.92em;">Topic Five</span>
+</p>
+
+<!-- ============ START HERE CALLOUT ============ -->
+<!-- Amber-highlighted box for the first-week to-do list. This lives
+     OUTSIDE any collapsible section on purpose: the most important
+     instructions must be visible without a click. Delete if unused. -->
+<div style="background-color: #fdf6e3; border: 1px solid #e8d9a8; border-left: 5px solid #c99700; border-radius: 4px; padding: 16px 20px; margin-top: 26px; margin-bottom: 10px;">
+<p style="margin: 0 0 8px 0; font-weight: bold; color: #6b5200; font-size: 1.08em;">Start here &mdash; first week checklist</p>
+<ol style="margin: 0; padding-left: 22px; line-height: 1.85; color: #4a4130;">
+<li>First thing students must do &mdash; the most important step, spelled out clearly.</li>
+<li>Second thing &mdash; often "join the class community" or "read the syllabus."</li>
+<li>Third thing &mdash; something with a real deadline in the first week or two.</li>
+</ol>
+</div>
+
+<!-- ============ RESOURCES HEADING ============ -->
+<h2 style="color: #1F3A5F; border-bottom: 2px solid #1F3A5F; padding-bottom: 7px; margin-top: 34px; margin-bottom: 6px; font-size: 1.45em;">Course Resources</h2>
+
+<p style="color: #5a6675; margin-top: 0; margin-bottom: 16px; font-size: 0.95em;">Click any heading to expand it. Everything that is not week-by-week coursework lives here.</p>
+
+<!-- ================================================================
+     COLLAPSIBLE RESOURCE SECTIONS
+
+     Six sections come pre-built. Rename them in the Canvas editor by
+     clicking the heading and typing over it. Delete any you don't need.
+
+     COPY THIS WHOLE BLOCK TO ADD A SECTION — one full <details>...
+     </details> from the opening <!-- comment down to the closing tag.
+     ================================================================ -->
+
+<!-- ============ SECTION 1: SYLLABUS & POLICIES ============ -->
+<details style="margin-bottom: 10px; border: 1px solid #d8dee6; border-left: 5px solid #1F3A5F; border-radius: 4px; background-color: #ffffff;">
+<summary style="cursor: pointer; padding: 13px 15px; font-size: 1.06em; font-weight: bold; color: #1F3A5F; background-color: #eef2f7;">Syllabus &amp; Course Policies</summary>
+<div style="padding: 6px 20px 16px 20px;">
+
+<p style="margin: 10px 0 0 0; line-height: 1.7; color: #2b3440;">A short introduction to what lives in this section &mdash; e.g. "the syllabus, the schedule, and the policies you will refer back to during the semester."</p>
+
+<ul style="margin: 14px 0 0 0; padding-left: 20px; line-height: 1.8;">
+<li><a href="#">Full syllabus</a> <span style="color: #5a6675;">&mdash; start here</span></li>
+<li><a href="#">Semester schedule</a> <span style="color: #5a6675;">&mdash; topics, readings, due dates</span></li>
+<li><a href="#">Instructor contact &amp; office hours</a></li>
+<li><a href="#">Accommodations &amp; university policies</a></li>
+</ul>
+
+<p style="margin: 18px 0 6px 0; color: #5a6675; font-size: 0.93em; font-weight: bold; text-transform: uppercase; letter-spacing: 0.04em;">How your grade is calculated</p>
+<table style="width: 100%; max-width: 460px; margin: 0 0 4px 0;">
+<tbody>
+<tr><td style="padding: 7px 10px 7px 0; border-bottom: 1px solid #e4e8ee; color: #2b3440;">Component one</td><td style="padding: 7px 0; border-bottom: 1px solid #e4e8ee; text-align: right; font-weight: bold; color: #1F3A5F;">40%</td></tr>
+<tr><td style="padding: 7px 10px 7px 0; border-bottom: 1px solid #e4e8ee; color: #2b3440;">Component two</td><td style="padding: 7px 0; border-bottom: 1px solid #e4e8ee; text-align: right; font-weight: bold; color: #1F3A5F;">30%</td></tr>
+<tr><td style="padding: 7px 10px 7px 0; border-bottom: 1px solid #e4e8ee; color: #2b3440;">Component three</td><td style="padding: 7px 0; border-bottom: 1px solid #e4e8ee; text-align: right; font-weight: bold; color: #1F3A5F;">20%</td></tr>
+<tr><td style="padding: 7px 10px 7px 0; border-bottom: 1px solid #e4e8ee; color: #2b3440;">Component four</td><td style="padding: 7px 0; border-bottom: 1px solid #e4e8ee; text-align: right; font-weight: bold; color: #1F3A5F;">10%</td></tr>
+</tbody>
+</table>
+
+<p style="margin: 18px 0 6px 0; color: #5a6675; font-size: 0.93em; font-weight: bold; text-transform: uppercase; letter-spacing: 0.04em;">Late work</p>
+<p style="margin: 0; line-height: 1.7; color: #2b3440;">Summarize the late policy here. Be specific &mdash; how many late days, whether they can be spent on any assignment, when the door finally closes for the semester.</p>
+</div>
+</details>
+
+<!-- ============ SECTION 2: COURSE EXPECTATIONS ============ -->
+<!-- Good place for norms around collaboration, AI use, academic
+     integrity, discussion etiquette, in-class behavior. -->
+<details style="margin-bottom: 10px; border: 1px solid #d8dee6; border-left: 5px solid #1F3A5F; border-radius: 4px; background-color: #ffffff;">
+<summary style="cursor: pointer; padding: 13px 15px; font-size: 1.06em; font-weight: bold; color: #1F3A5F; background-color: #eef2f7;">Course Expectations &amp; Working Together</summary>
+<div style="padding: 6px 20px 16px 20px;">
+
+<p style="margin: 10px 0 0 0; line-height: 1.7; color: #2b3440;">Set the tone. What are your expectations for how students engage with the material, with each other, and with tools like AI? A few honest sentences here go a long way.</p>
+
+<p style="margin: 16px 0 6px 0; color: #2f6b3a; font-size: 0.93em; font-weight: bold; text-transform: uppercase; letter-spacing: 0.04em;">Encouraged</p>
+<ul style="margin: 0; padding-left: 20px; line-height: 1.8; color: #2b3440;">
+<li>Something you actively want students to do &mdash; discussion, questions, drafts.</li>
+<li>Another positive behavior.</li>
+</ul>
+
+<p style="margin: 16px 0 6px 0; color: #9c2c2c; font-size: 0.93em; font-weight: bold; text-transform: uppercase; letter-spacing: 0.04em;">Not allowed</p>
+<ul style="margin: 0; padding-left: 20px; line-height: 1.8; color: #2b3440;">
+<li>Something that crosses the line &mdash; be specific.</li>
+<li>Another bright-line behavior.</li>
+</ul>
+
+<p style="margin: 16px 0 0 0; line-height: 1.7; color: #2b3440;">Close with a sentence on what happens when the line is crossed, and an invitation to ask when a situation feels unclear.</p>
+</div>
+</details>
+
+<!-- ============ SECTION 3: MAJOR ASSIGNMENTS ============ -->
+<!-- Rename to whatever fits: Labs, Projects, Essays, Portfolio Pieces,
+     Workshops, Studio Work, etc. -->
+<details style="margin-bottom: 10px; border: 1px solid #d8dee6; border-left: 5px solid #1F3A5F; border-radius: 4px; background-color: #ffffff;">
+<summary style="cursor: pointer; padding: 13px 15px; font-size: 1.06em; font-weight: bold; color: #1F3A5F; background-color: #eef2f7;">Major Assignments <span style="font-weight: normal; color: #5a6675;">&mdash; 40% of grade</span></summary>
+<div style="padding: 6px 20px 16px 20px;">
+
+<p style="margin: 10px 0 0 0; line-height: 1.7; color: #2b3440;">One paragraph on what these assignments are and why they matter &mdash; what students will practice, produce, or learn to do by working through them.</p>
+
+<p style="margin: 18px 0 6px 0; color: #5a6675; font-size: 0.93em; font-weight: bold; text-transform: uppercase; letter-spacing: 0.04em;">The assignments</p>
+<ul style="margin: 0; padding-left: 20px; line-height: 1.8;">
+<li><a href="#">Assignment 1 &mdash; short title</a></li>
+<li><a href="#">Assignment 2 &mdash; short title</a></li>
+<li><a href="#">Assignment 3 &mdash; short title</a></li>
+<li><a href="#">Assignment 4 &mdash; short title</a></li>
+</ul>
+
+<p style="margin: 18px 0 6px 0; color: #5a6675; font-size: 0.93em; font-weight: bold; text-transform: uppercase; letter-spacing: 0.04em;">Tools &amp; resources</p>
+<ul style="margin: 0; padding-left: 20px; line-height: 1.8;">
+<li><a href="#">Software / tools students need</a></li>
+<li><a href="#">Templates or starter files</a></li>
+<li><a href="#">Sample materials from previous semesters</a></li>
+</ul>
+
+<p style="margin: 18px 0 6px 0; color: #5a6675; font-size: 0.93em; font-weight: bold; text-transform: uppercase; letter-spacing: 0.04em;">Doing well</p>
+<ul style="margin: 0; padding-left: 20px; line-height: 1.8;">
+<li><a href="#">How these are graded</a></li>
+<li><a href="#">Submission instructions</a></li>
+</ul>
+</div>
+</details>
+
+<!-- ============ SECTION 4: REGULAR PRACTICE / HOMEWORK ============ -->
+<!-- Weekly-cadence work: readings, response posts, exercises, drills.
+     Delete the amber warning boxes if you don't need them; they're
+     there for the kind of pitfall that costs a student a grade. -->
+<details style="margin-bottom: 10px; border: 1px solid #d8dee6; border-left: 5px solid #1F3A5F; border-radius: 4px; background-color: #ffffff;">
+<summary style="cursor: pointer; padding: 13px 15px; font-size: 1.06em; font-weight: bold; color: #1F3A5F; background-color: #eef2f7;">Homework &amp; Regular Practice <span style="font-weight: normal; color: #5a6675;">&mdash; 25% of grade</span></summary>
+<div style="padding: 6px 20px 16px 20px;">
+
+<p style="margin: 10px 0 0 0; line-height: 1.7; color: #2b3440;">One paragraph on the ongoing work of the course &mdash; what students do week to week, how often, and what it builds toward.</p>
+
+<div style="background-color: #fdf6e3; border-left: 4px solid #c99700; border-radius: 3px; padding: 12px 16px; margin: 16px 0 0 0;">
+<p style="margin: 0; line-height: 1.7; color: #4a4130;"><strong>Watch out for:</strong> a common mistake that costs students grade points. Spell it out. Delete this box if there's no such trap.</p>
+</div>
+
+<ul style="margin: 16px 0 0 0; padding-left: 20px; line-height: 1.8;">
+<li><a href="#">All ongoing assignments</a></li>
+<li><a href="#">Troubleshooting &amp; support</a></li>
+<li><a href="#">Late day policy for this component</a></li>
+</ul>
+</div>
+</details>
+
+<!-- ============ SECTION 5: EXAMS / ASSESSMENTS ============ -->
+<!-- Rename to fit: Exams, Critiques, Juried Reviews, Final Projects,
+     Recitals, etc. Delete if the course has no big assessments. -->
+<details style="margin-bottom: 10px; border: 1px solid #d8dee6; border-left: 5px solid #1F3A5F; border-radius: 4px; background-color: #ffffff;">
+<summary style="cursor: pointer; padding: 13px 15px; font-size: 1.06em; font-weight: bold; color: #1F3A5F; background-color: #eef2f7;">Exams &amp; Assessments <span style="font-weight: normal; color: #5a6675;">&mdash; 30% of grade</span></summary>
+<div style="padding: 6px 20px 16px 20px;">
+
+<p style="margin: 10px 0 0 0; line-height: 1.7; color: #2b3440;">One paragraph describing the format: what students are being tested on, in what setting, and roughly what preparation looks like.</p>
+
+<ul style="margin: 16px 0 0 0; padding-left: 20px; line-height: 1.8;">
+<li><a href="#">Study guide</a> <span style="color: #5a6675;">&mdash; read this before you start studying</span></li>
+<li><a href="#">Midterm information</a> <span style="color: #5a6675;">&mdash; coverage, dates, format</span></li>
+<li><a href="#">Final exam information</a> <span style="color: #5a6675;">&mdash; coverage, dates, format</span></li>
+<li><a href="#">Practice problems</a></li>
+</ul>
+</div>
+</details>
+
+<!-- ============ SECTION 6: GETTING HELP & COMMUNITY ============ -->
+<details style="margin-bottom: 10px; border: 1px solid #d8dee6; border-left: 5px solid #1F3A5F; border-radius: 4px; background-color: #ffffff;">
+<summary style="cursor: pointer; padding: 13px 15px; font-size: 1.06em; font-weight: bold; color: #1F3A5F; background-color: #eef2f7;">Getting Help &amp; Community</summary>
+<div style="padding: 6px 20px 16px 20px;">
+
+<p style="margin: 10px 0 0 0; line-height: 1.7; color: #2b3440;">Tell students where to go when they get stuck &mdash; the class Discord or discussion board, office hours, TAs or peer tutors, writing center or lab hours.</p>
+
+<ul style="margin: 16px 0 0 0; padding-left: 20px; line-height: 1.8;">
+<li><a href="#">Join the class community</a> <span style="color: #5a6675;">&mdash; Discord, Slack, or discussion board</span></li>
+<li><a href="#">Office hours &amp; help sessions</a></li>
+<li><a href="#">TA or peer tutor information</a></li>
+</ul>
+
+<p style="margin: 18px 0 6px 0; color: #5a6675; font-size: 0.93em; font-weight: bold; text-transform: uppercase; letter-spacing: 0.04em;">Before you ask</p>
+<ol style="margin: 0; padding-left: 22px; line-height: 1.8; color: #2b3440;">
+<li>Make a real attempt first. A well-formed question gets a much better answer.</li>
+<li>Search past discussion &mdash; your question may already be answered.</li>
+<li>Post in the shared channel rather than a direct message when it could help others too.</li>
+</ol>
+</div>
+</details>
+
+<!-- ============ SECTION 7: OTHER RESOURCES ============ -->
+<details style="margin-bottom: 10px; border: 1px solid #d8dee6; border-left: 5px solid #1F3A5F; border-radius: 4px; background-color: #ffffff;">
+<summary style="cursor: pointer; padding: 13px 15px; font-size: 1.06em; font-weight: bold; color: #1F3A5F; background-color: #eef2f7;">Other Resources</summary>
+<div style="padding: 6px 20px 16px 20px;">
+<ul style="margin: 8px 0 0 0; padding-left: 20px; line-height: 1.8;">
+<li><a href="#">Background material</a> <span style="color: #5a6675;">&mdash; what students should already know, and where to review it</span></li>
+<li><a href="#">Recommended reading and viewing</a></li>
+<li><a href="#">Where to go next</a> <span style="color: #5a6675;">&mdash; follow-on courses, communities, opportunities</span></li>
+<li><a href="#">University support</a> <span style="color: #5a6675;">&mdash; tutoring, counseling, accessibility</span></li>
+</ul>
+</div>
+</details>
+
+<!-- ============ MODULES BUTTON ============ -->
+<!-- Canvas shows the Front Page OR the module list as the course home,
+     never both. This button gives students a clear way to reach Modules
+     from the Front Page.
+     REPLACE YOUR_COURSE_ID below with your Canvas course id (the number
+     in the URL, e.g. https://.../courses/12345). Relative paths like
+     "../modules" look right but do not work reliably in Canvas pages. -->
+<h2 style="color: #1F3A5F; border-bottom: 2px solid #1F3A5F; padding-bottom: 7px; margin-top: 34px; margin-bottom: 12px; font-size: 1.45em;">Week-by-Week Coursework</h2>
+
+<p style="line-height: 1.65; color: #2b3440; margin-top: 0;">Readings, assignments, and due dates are laid out in order under Modules. Start there each week.</p>
+
+<p style="margin-top: 14px; margin-bottom: 30px;"><a href="/courses/YOUR_COURSE_ID/modules" style="display: inline-block; background-color: #1F3A5F; color: #ffffff; padding: 13px 26px; border-radius: 4px; text-decoration: none; font-weight: bold; font-size: 1.05em;">Go to Course Modules &rarr;</a></p>

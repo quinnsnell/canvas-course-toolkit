@@ -1,0 +1,12 @@
+# Canvas Course Toolkit dependencies.
+#
+# Install:
+#   python3 -m pip install --user -r requirements.txt
+#
+# Everything is pinned to a known-good version. If pip complains
+# about conflicts with other packages you have installed, use a
+# venv (python3 -m venv .venv && source .venv/bin/activate).
+
+mcp[cli]>=2.3.0,<3
+ruamel.yaml>=0.18,<1
+jinja2>=3.1,<4

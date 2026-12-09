@@ -1,0 +1,78 @@
+<!-- ===================================================================
+     CANVAS PAGE — ARFF Details
+     Migrated from Learning Suite export. Inline styles only.
+     =================================================================== -->
+
+<div style="background-color: #002E5D; color: #ffffff; padding: 22px 26px; border-radius: 6px; margin-bottom: 18px;">
+<h1 style="color: #ffffff; margin: 0 0 6px 0; font-size: 1.7em; line-height: 1.2;">ARFF Details</h1>
+<p style="color: #c3d3e4; margin: 0; font-size: 1.02em; line-height: 1.5;">The dataset file format used across the CS 270 labs.</p>
+</div>
+
+
+<p>We&#xA0;use ARFF files for our datasets, and we will make the assumption that all data will fit in RAM. A collection of data sets already in the ARFF format can be found <a href="https://axon.cs.byu.edu/data/" target="_blank">here</a>.&#xA0;An ARFF (Attribute-Relation File Format) file is an ASCII text file that describes a machine learning dataset (or relation). It was developed at the University of Waikato (NZ) for use with the <a href="https://www.cs.waikato.ac.nz/~ml/weka" target="_blank">Weka</a> machine learning software. We will use a simplifed version for CS 472.&#xA0;</p>
+<p>ARFF files have two distinct sections:</p>
+<ul>
+<li>Metadata information (relation's schema)
+	<ul>
+<li>Name of relation</li>
+<li>List of attributes and domains</li>
+</ul>
+	</li>
+<li>Data information
+	<ul><li>Actual instances or rows of the relation</li></ul>
+	</li>
+<li>Optional comments may also be included (lines prefixed with %)</li>
+</ul>
+<p>Here is an example of a small ARFF file:<br>
+% 1. Title: Hypothetical Database<br>
+%&#xA0;<br>
+% 2. Sources:<br>
+% &#xA0; &#xA0; &#xA0;(a) Creator: C. Giraud-Carrier<br>
+% &#xA0; &#xA0; &#xA0;(b) Institution: BYU<br>
+% &#xA0; &#xA0; &#xA0;(c) Date: August, 2004</p>
+<p>@RELATION hypo</p>
+<p>@ATTRIBUTE length&#xA0;&#xA0; &#xA0;CONTINUOUS<br>
+@ATTRIBUTE color&#xA0;&#xA0; &#xA0;{Red, Green, Blue}<br>
+@ATTRIBUTE age&#xA0;&#xA0; &#xA0;&#xA0;&#xA0; &#xA0;CONTINUOUS<br>
+@ATTRIBUTE neighbors&#xA0;&#xA0; &#xA0;{1, 2-to-4, 5-to-9, more-than-10}<br>
+@ATTRIBUTE class &#xA0; &#xA0; &#xA0;&#xA0; &#xA0;{True, False}<br>
+&#xA0;&#xA0;<br>
+@DATA<br>
+&#xA0; &#xA0;5.1,Red,4,2-to-4,True<br>
+&#xA0; &#xA0;4.9,Blue,4,1,True<br>
+&#xA0; &#xA0;4.7,Red,3,more-than-10,False<br>
+&#xA0; &#xA0;4.6,Green,5,2-to-4,True<br>
+&#xA0; &#xA0;5.0,Blue,4,5-to-9,False<br>
+&#xA0; &#xA0;5.4,Red,7,5-to-9,True</p>
+<p>The relation's name is defined in the first non-comment line of the file:</p>
+<p>@RELATION &lt;relation-name&gt;</p>
+<ul>
+<li>Declaration is case-insensitive</li>
+<li>&lt;relation-name&gt; is a space-free string</li>
+</ul>
+<p>Attribute declarations take the form of an ordered sequence of @ATTRIBUTE statements, one per line:</p>
+<p>@ATTRIBUTE &lt;attribute-name&gt; &lt;domain&gt;</p>
+<ul>
+<li>Declaration is case-insensitive</li>
+<li>&lt;attribute-name&gt; is a space-free string</li>
+<li>&lt;domain&gt; is either
+	<ul>
+<li>CONTINUOUS (case-insensitive) for real/integer values</li>
+<li>A set of possible nominal values, enclosed in curly braces and delimited with commas
+		<ul><li>@ATTRIBUTE &lt;attribute-name&gt; {&lt;nominal-value-1&gt;, &lt;nominal-value-2&gt;, &lt;nominal-value-3&gt;, ...}
+			<ul>
+<li>The nominal domain type is used for attributes whose values range over a (small) finite set</li>
+<li>Nominal values are space-free, case-sensitive strings</li>
+</ul>
+			</li></ul>
+		</li>
+</ul>
+	</li>
+<li>Important: the order in which the attributes are declared indicates the column position in the data section of the file.</li>
+</ul>
+<p>The data declaration is a single line denoting the start of the data segment in the file:</p>
+<p>@DATA</p>
+<ul><li>Each instance is then coded on a single line, with a carriage return denoting the end of the instance. Attribute values for each instance are delimited by commas.</li></ul>
+
+
+<p style="margin-top: 30px; margin-bottom: 30px;"><a href="/courses/38965/pages/lab-help" style="display: inline-block; background-color: #002E5D; color: #ffffff; padding: 12px 24px; border-radius: 4px; text-decoration: none; font-weight: bold;">&larr; Back to Lab Help</a></p>

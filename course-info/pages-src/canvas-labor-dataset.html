@@ -1,0 +1,180 @@
+<!-- ===================================================================
+     CANVAS PAGE — Labor Dataset
+     Migrated from Learning Suite export. Inline styles only.
+     =================================================================== -->
+
+<div style="background-color: #002E5D; color: #ffffff; padding: 22px 26px; border-radius: 6px; margin-bottom: 18px;">
+<h1 style="color: #ffffff; margin: 0 0 6px 0; font-size: 1.7em; line-height: 1.2;">Labor Dataset</h1>
+<p style="color: #c3d3e4; margin: 0; font-size: 1.02em; line-height: 1.5;">The Labor dataset used in the K-means and HAC debug outputs.</p>
+</div>
+
+
+<p><span class="ck_embededFile"><span class="embededFile_Name">laborWithID.arff</span>&#xA0;&#xA0;<span class="embededFile_FileOptions"><a class="embededFile_Download" href="/courses/38965/files/13764889/preview" target="_blank">Download</a></span></span><span>&#xA0;</span><br>
+&#xA0;</p>
+<p>&#xA0;</p>
+<p>% Date: Tue, 15 Nov 88 15:44:08 EST<br>
+% From: stan &lt;stan@csi2.UofO.EDU&gt;<br>
+% To: aha@ICS.UCI.EDU<br>
+%&#xA0;<br>
+% 1. Title: Final settlements in labor negotitions in Canadian industry<br>
+%&#xA0;<br>
+% 2. Source Information<br>
+% &#xA0; &#xA0;-- Creators: Collective Barganing Review, montly publication,<br>
+% &#xA0; &#xA0; &#xA0; Labour Canada, Industrial Relations Information Service,<br>
+% &#xA0; &#xA0; &#xA0; &#xA0; Ottawa, Ontario, K1A 0J2, Canada, (819) 997-3117<br>
+% &#xA0; &#xA0; &#xA0; &#xA0; The data includes all collective agreements reached<br>
+% &#xA0; &#xA0; &#xA0; &#xA0; in the business and personal services sector for locals<br>
+% &#xA0; &#xA0; &#xA0; &#xA0; with at least 500 members (teachers, nurses, university<br>
+% &#xA0; &#xA0; &#xA0; &#xA0; staff, police, etc) in Canada in 87 and first quarter of 88. &#xA0;&#xA0;<br>
+% &#xA0; &#xA0;-- Donor: Stan Matwin, Computer Science Dept, University of Ottawa,<br>
+% &#xA0; &#xA0; &#xA0; &#xA0; &#xA0; &#xA0; &#xA0; &#xA0; 34 Somerset East, K1N 9B4, (stan@uotcsi2.bitnet)<br>
+% &#xA0; &#xA0;-- Date: November 1988<br>
+% &#xA0;<br>
+% 3. Past Usage:<br>
+% &#xA0; &#xA0;-- testing concept learning software, in particular<br>
+% &#xA0; &#xA0; &#xA0; an experimental method to learn two-tiered concept descriptions.<br>
+% &#xA0; &#xA0; &#xA0; The data was used to learn the description of an acceptable<br>
+% &#xA0; &#xA0; &#xA0; and unacceptable contract.<br>
+% &#xA0; &#xA0; &#xA0; The unacceptable contracts were either obtained by interviewing<br>
+% &#xA0; &#xA0; &#xA0; experts, or by inventing near misses.<br>
+% &#xA0; &#xA0; &#xA0; Examples of use are described in:<br>
+% &#xA0; &#xA0; &#xA0; &#xA0; Bergadano, F., Matwin, S., Michalski, R.,<br>
+% &#xA0; &#xA0; &#xA0; &#xA0; Zhang, J., Measuring Quality of Concept Descriptions,&#xA0;<br>
+% &#xA0; &#xA0; &#xA0; &#xA0; Procs. of the 3rd European Working Sessions on Learning,<br>
+% &#xA0; &#xA0; &#xA0; &#xA0; Glasgow, October 1988.<br>
+% &#xA0; &#xA0; &#xA0; &#xA0; Bergadano, F., Matwin, S., Michalski, R., Zhang, J.,<br>
+% &#xA0; &#xA0; &#xA0; &#xA0; Representing and Acquiring Imprecise and Context-dependent<br>
+% &#xA0; &#xA0; &#xA0; &#xA0; Concepts in Knowledge-based Systems, Procs. of ISMIS'88,<br>
+% &#xA0; &#xA0; &#xA0; &#xA0; North Holland, 1988.<br>
+% 4. Relevant Information:<br>
+% &#xA0; &#xA0;-- data was used to test 2tier approach with learning<br>
+% from positive and negative examples<br>
+%&#xA0;<br>
+% 5. Number of Instances: 57&#xA0;<br>
+%&#xA0;<br>
+% 6. Number of Attributes: 16&#xA0;<br>
+%&#xA0;<br>
+% 7. Attribute Information:<br>
+% &#xA0; &#xA0;1. &#xA0;dur: duration of agreement&#xA0;<br>
+% &#xA0; &#xA0; &#xA0; &#xA0;[1..7]<br>
+% &#xA0; &#xA0;2 &#xA0; wage1.wage : wage increase in first year of contract&#xA0;<br>
+% &#xA0; &#xA0; &#xA0; &#xA0;[2.0 .. 7.0]<br>
+% &#xA0; &#xA0;3 &#xA0; wage2.wage : wage increase in second year of contract<br>
+% &#xA0; &#xA0; &#xA0; &#xA0;[2.0 .. 7.0]<br>
+% &#xA0; &#xA0;4 &#xA0; wage3.wage : wage increase in third year of contract<br>
+% &#xA0; &#xA0; &#xA0; &#xA0;[2.0 .. 7.0]<br>
+% &#xA0; &#xA0;5 &#xA0; cola : cost of living allowance&#xA0;<br>
+% &#xA0; &#xA0; &#xA0; &#xA0;[none, tcf, tc]<br>
+% &#xA0; &#xA0;6 &#xA0; hours.hrs : number of working hours during week<br>
+% &#xA0; &#xA0; &#xA0; &#xA0;[35 .. 40]<br>
+% &#xA0; &#xA0;7 &#xA0; pension : employer contributions to pension plan<br>
+% &#xA0; &#xA0; &#xA0; &#xA0;[none, ret_allw, empl_contr]<br>
+% &#xA0; &#xA0;8 &#xA0; stby_pay : standby pay<br>
+% &#xA0; &#xA0; &#xA0; &#xA0;[2 .. 25]<br>
+% &#xA0; &#xA0;9 &#xA0; shift_diff : shift differencial : supplement for work on II and III shift<br>
+% &#xA0; &#xA0; &#xA0; &#xA0;[1 .. 25]<br>
+% &#xA0; 10 &#xA0; educ_allw.boolean : education allowance&#xA0;<br>
+% &#xA0; &#xA0; &#xA0; &#xA0;[true false]<br>
+% &#xA0; 11 &#xA0; holidays : number of statutory holidays&#xA0;<br>
+% &#xA0; &#xA0; &#xA0; &#xA0;[9 .. 15]<br>
+% &#xA0; 12 &#xA0; vacation : number of paid vacation days<br>
+% &#xA0; &#xA0; &#xA0; &#xA0;[ba, avg, gnr]<br>
+% &#xA0; 13 &#xA0; lngtrm_disabil.boolean :&#xA0;<br>
+% &#xA0; &#xA0; &#xA0; &#xA0;employer's help during employee longterm disabil<br>
+% &#xA0; &#xA0; &#xA0; &#xA0;ity [true , false]<br>
+% &#xA0; 14 &#xA0; dntl_ins : employers contribution towards the dental plan<br>
+% &#xA0; &#xA0; &#xA0; &#xA0;[none, half, full]<br>
+% &#xA0; 15 &#xA0; bereavement.boolean : employer's financial contribution towards the&#xA0;<br>
+% &#xA0; &#xA0; &#xA0; &#xA0;covering the costs of bereavement<br>
+% &#xA0; &#xA0; &#xA0; &#xA0;[true , false]<br>
+% &#xA0; 16 &#xA0; empl_hplan : employer's contribution towards the health plan<br>
+% &#xA0; &#xA0; &#xA0; &#xA0;[none, half, full]<br>
+%&#xA0;<br>
+% 8. Missing Attribute Values: None<br>
+%&#xA0;<br>
+% 9. Class Distribution:<br>
+%&#xA0;<br>
+% 10. Exceptions from format instructions: no commas between attribute values.<br>
+%&#xA0;<br>
+%&#xA0;<br>
+@relation 'labor-neg-data'<br>
+@attribute 'id' real<br>
+@attribute 'duration' real<br>
+@attribute 'wage-increase-first-year' real<br>
+@attribute 'wage-increase-second-year' real<br>
+@attribute 'wage-increase-third-year' real<br>
+@attribute 'cost-of-living-adjustment' {'none','tcf','tc'}<br>
+@attribute 'working-hours' real<br>
+@attribute 'pension' {'none','ret_allw','empl_contr'}<br>
+@attribute 'standby-pay' real<br>
+@attribute 'shift-differential' real<br>
+@attribute 'education-allowance' {'yes','no'}<br>
+@attribute 'statutory-holidays' real<br>
+@attribute 'vacation' {'below_average','average','generous'}<br>
+@attribute 'longterm-disability-assistance' {'yes','no'}<br>
+@attribute 'contribution-to-dental-plan' {'none','half','full'}<br>
+@attribute 'bereavement-assistance' {'yes','no'}<br>
+@attribute 'contribution-to-health-plan' {'none','half','full'}<br>
+@attribute 'class' {'bad','good'}<br>
+@data<br>
+0,1,5,?,?,?,40,?,?,2,?,11,'average',?,?,'yes',?,'good'<br>
+1,2,4.5,5.8,?,?,35,'ret_allw',?,?,'yes',11,'below_average',?,'full',?,'full','good'<br>
+2,?,?,?,?,?,38,'empl_contr',?,5,?,11,'generous','yes','half','yes','half','good'<br>
+3,3,3.7,4,5,'tc',?,?,?,?,'yes',?,?,?,?,'yes',?,'good'<br>
+4,3,4.5,4.5,5,?,40,?,?,?,?,12,'average',?,'half','yes','half','good'<br>
+5,2,2,2.5,?,?,35,?,?,6,'yes',12,'average',?,?,?,?,'good'<br>
+6,3,4,5,5,'tc',?,'empl_contr',?,?,?,12,'generous','yes','none','yes','half','good'<br>
+7,3,6.9,4.8,2.3,?,40,?,?,3,?,12,'below_average',?,?,?,?,'good'<br>
+8,2,3,7,?,?,38,?,12,25,'yes',11,'below_average','yes','half','yes',?,'good'<br>
+9,1,5.7,?,?,'none',40,'empl_contr',?,4,?,11,'generous','yes','full',?,?,'good'<br>
+10,3,3.5,4,4.6,'none',36,?,?,3,?,13,'generous',?,?,'yes','full','good'<br>
+11,2,6.4,6.4,?,?,38,?,?,4,?,15,?,?,'full',?,?,'good'<br>
+12,2,3.5,4,?,'none',40,?,?,2,'no',10,'below_average','no','half',?,'half','bad'<br>
+13,3,3.5,4,5.1,'tcf',37,?,?,4,?,13,'generous',?,'full','yes','full','good'<br>
+14,1,3,?,?,'none',36,?,?,10,'no',11,'generous',?,?,?,?,'good'<br>
+15,2,4.5,4,?,'none',37,'empl_contr',?,?,?,11,'average',?,'full','yes',?,'good'<br>
+16,1,2.8,?,?,?,35,?,?,2,?,12,'below_average',?,?,?,?,'good'<br>
+17,1,2.1,?,?,'tc',40,'ret_allw',2,3,'no',9,'below_average','yes','half',?,'none','bad'<br>
+18,1,2,?,?,'none',38,'none',?,?,'yes',11,'average','no','none','no','none','bad'<br>
+19,2,4,5,?,'tcf',35,?,13,5,?,15,'generous',?,?,?,?,'good'<br>
+20,2,4.3,4.4,?,?,38,?,?,4,?,12,'generous',?,'full',?,'full','good'<br>
+21,2,2.5,3,?,?,40,'none',?,?,?,11,'below_average',?,?,?,?,'bad'<br>
+22,3,3.5,4,4.6,'tcf',27,?,?,?,?,?,?,?,?,?,?,'good'<br>
+23,2,4.5,4,?,?,40,?,?,4,?,10,'generous',?,'half',?,'full','good'<br>
+24,1,6,?,?,?,38,?,8,3,?,9,'generous',?,?,?,?,'good'<br>
+25,3,2,2,2,'none',40,'none',?,?,?,10,'below_average',?,'half','yes','full','bad'<br>
+26,2,4.5,4.5,?,'tcf',?,?,?,?,'yes',10,'below_average','yes','none',?,'half','good'<br>
+27,2,3,3,?,'none',33,?,?,?,'yes',12,'generous',?,?,'yes','full','good'<br>
+28,2,5,4,?,'none',37,?,?,5,'no',11,'below_average','yes','full','yes','full','good'<br>
+29,3,2,2.5,?,?,35,'none',?,?,?,10,'average',?,?,'yes','full','bad'<br>
+30,3,4.5,4.5,5,'none',40,?,?,?,'no',11,'average',?,'half',?,?,'good'<br>
+31,3,3,2,2.5,'tc',40,'none',?,5,'no',10,'below_average','yes','half','yes','full','bad'<br>
+32,2,2.5,2.5,?,?,38,'empl_contr',?,?,?,10,'average',?,?,?,?,'bad'<br>
+33,2,4,5,?,'none',40,'none',?,3,'no',10,'below_average','no','none',?,'none','bad'<br>
+34,3,2,2.5,2.1,'tc',40,'none',2,1,'no',10,'below_average','no','half','yes','full','bad'<br>
+35,2,2,2,?,'none',40,'none',?,?,'no',11,'average','yes','none','yes','full','bad'<br>
+36,1,2,?,?,'tc',40,'ret_allw',4,0,'no',11,'generous','no','none','no','none','bad'<br>
+37,1,2.8,?,?,'none',38,'empl_contr',2,3,'no',9,'below_average','yes','half',?,'none','bad'<br>
+38,3,2,2.5,2,?,37,'empl_contr',?,?,?,10,'average',?,?,'yes','none','bad'<br>
+39,2,4.5,4,?,'none',40,?,?,4,?,12,'average','yes','full','yes','half','good'<br>
+40,1,4,?,?,'none',?,'none',?,?,'yes',11,'average','no','none','no','none','bad'<br>
+41,2,2,3,?,'none',38,'empl_contr',?,?,'yes',12,'generous','yes','none','yes','full','bad'<br>
+42,2,2.5,2.5,?,'tc',39,'empl_contr',?,?,?,12,'average',?,?,'yes',?,'bad'<br>
+43,2,2.5,3,?,'tcf',40,'none',?,?,?,11,'below_average',?,?,'yes',?,'bad'<br>
+44,2,4,4,?,'none',40,'none',?,3,?,10,'below_average','no','none',?,'none','bad'<br>
+45,2,4.5,4,?,?,40,?,?,2,'no',10,'below_average','no','half',?,'half','bad'<br>
+46,2,4.5,4,?,'none',40,?,?,5,?,11,'average',?,'full','yes','full','good'<br>
+47,2,4.6,4.6,?,'tcf',38,?,?,?,?,?,?,'yes','half',?,'half','good'<br>
+48,2,5,4.5,?,'none',38,?,14,5,?,11,'below_average','yes',?,?,'full','good'<br>
+49,2,5.7,4.5,?,'none',40,'ret_allw',?,?,?,11,'average','yes','full','yes','full','good'<br>
+50,2,7,5.3,?,?,?,?,?,?,?,11,?,'yes','full',?,?,'good'<br>
+51,3,2,3,?,'tcf',?,'empl_contr',?,?,'yes',?,?,'yes','half','yes',?,'good'<br>
+52,3,3.5,4,4.5,'tcf',35,?,?,?,?,13,'generous',?,?,'yes','full','good'<br>
+53,3,4,3.5,?,'none',40,'empl_contr',?,6,?,11,'average','yes','full',?,'full','good'<br>
+54,3,5,4.4,?,'none',38,'empl_contr',10,6,?,11,'generous','yes',?,?,'full','good'<br>
+55,3,5,5,5,?,40,?,?,?,?,12,'average',?,'half','yes','half','good'<br>
+56,3,6,6,4,?,35,?,?,14,?,9,'generous','yes','full','yes','full','good'<br>
+-1,4,?,?,1,'tcf',41,?,?,?,?,13,?,?,?,?,?,?</p>
+
+
+<p style="margin-top: 30px; margin-bottom: 30px;"><a href="/courses/38965/pages/lab-help" style="display: inline-block; background-color: #002E5D; color: #ffffff; padding: 12px 24px; border-radius: 4px; text-decoration: none; font-weight: bold;">&larr; Back to Lab Help</a></p>

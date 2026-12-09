@@ -1,0 +1,49 @@
+# ============================================================
+# BYU institutional policy boilerplate.
+# Any class.yaml that sets   course.institution.boilerplate: byu
+# inherits the four blocks below into its syllabus's University
+# Policies section.
+#
+# These are the verbatim statements BYU requires in course
+# syllabi (as of 2026). If BYU updates the wording, update
+# here and every BYU course picks it up on next render.
+#
+# A course can override individual blocks by setting
+# institution_policies in its own class.yaml with a block
+# whose `id` matches one here.
+# ============================================================
+
+blocks:
+
+  - id: honor-code
+    title: "Honor Code"
+    body: |
+      <p style="line-height: 1.7; color: #2b3440;">In keeping with the principles of the BYU Honor Code, students are expected to be honest in all of their academic work. Academic honesty means, most fundamentally, that any work you present as your own must in fact be your own work and not that of another. Violations of this principle may result in a failing grade in the course and additional disciplinary action by the university.</p>
+      <p style="line-height: 1.7; color: #2b3440;">Students are also expected to adhere to the Dress and Grooming Standards. Adherence demonstrates respect for yourself and others and ensures an effective learning and working environment. It is the university's expectation, and every instructor's expectation in class, that each student will abide by all Honor Code standards. Call the <a href="https://honorcode.byu.edu/">Honor Code Office</a> at 801-422-2847 with questions.</p>
+
+  - id: preventing-sexual-misconduct
+    title: "Preventing sexual misconduct"
+    body: |
+      <p style="line-height: 1.7; color: #2b3440;"><em>The health and well-being of students is of paramount importance at Brigham Young University. If you or someone you know has experienced sexual harassment (including sexual violence), there are many resources available for assistance.</em></p>
+      <p style="line-height: 1.7; color: #2b3440;">In accordance with Title IX of the Education Amendments of 1972, BYU prohibits unlawful sex discrimination, including sexual harassment, against any participant in its education programs or activities. The university also prohibits sexual harassment by its personnel and students. Sexual harassment occurs when:</p>
+      <ul style="margin: 0; padding-left: 22px; line-height: 1.8; color: #2b3440;">
+      <li>a person is subjected to unwelcome sexual speech or conduct so severe, pervasive, and offensive that it effectively denies their ability to access any BYU education program or activity;</li>
+      <li>any aid, benefit, or service of BYU is conditioned on a person's participation in unwelcome sexual conduct; or</li>
+      <li>a person suffers sexual assault, dating violence, domestic violence, or stalking on the basis of sex.</li>
+      </ul>
+      <p style="line-height: 1.7; color: #2b3440; margin-top: 12px;">University policy requires all faculty members to promptly report incidents of sexual harassment that come to their attention in any way, including through face-to-face conversations, a written class assignment or paper, class discussion, email, text, or social media post. Incidents of sexual harassment should be reported to the Title IX Coordinator at <a href="mailto:t9coordinator@byu.edu">t9coordinator@byu.edu</a> or 801-422-8692 or 1085 WSC. Reports may also be submitted online at <a href="https://titleix.byu.edu/report">titleix.byu.edu/report</a> or 1-888-238-1062 (24 hours a day).</p>
+      <p style="line-height: 1.7; color: #2b3440;">BYU offers confidential resources for those affected by sexual harassment, including the university's Sexual Assault Survivor Advocate, as well as a number of non-confidential resources and services that may be helpful. Additional information about Title IX, the university's Sexual Harassment Policy, reporting requirements, and resources can be found at <a href="https://titleix.byu.edu/">titleix.byu.edu</a> or by contacting the university's Title IX Coordinator.</p>
+
+  - id: student-disability
+    title: "Student disability &amp; accommodations"
+    body: |
+      <p style="line-height: 1.7; color: #2b3440;">Brigham Young University is committed to providing a working and learning atmosphere that reasonably accommodates qualified persons with disabilities. A disability is a physical or mental impairment that substantially limits one or more major life activities. Whether an impairment is substantially limiting depends on its nature and severity, its duration or expected duration, and its permanent or expected permanent or long-term impact. Examples include vision or hearing impairments, physical disabilities, chronic illnesses, emotional disorders (e.g., depression, anxiety), learning disorders, and attention disorders (e.g., ADHD).</p>
+      <p style="line-height: 1.7; color: #2b3440;">If you have a disability which impairs your ability to complete this course successfully, contact the <a href="https://uac.byu.edu/">University Accessibility Center (UAC)</a>, 2170 WSC or 801-422-2767, to request a reasonable accommodation. The UAC can also assess students for learning, attention, and emotional concerns. If you feel you have been unlawfully discriminated against on the basis of disability, contact the Equal Opportunity Office at 801-422-5895, <a href="mailto:eo_manager@byu.edu">eo_manager@byu.edu</a>, or visit <a href="https://hrs.byu.edu/equal-opportunity">hrs.byu.edu/equal-opportunity</a> for help.</p>
+
+  - id: diversity-inclusion
+    title: "Diversity &amp; inclusion"
+    body: |
+      <p style="line-height: 1.7; color: #2b3440;">&ldquo;Because we feel the depth of God's love for His children, we care deeply about every child of God, regardless of age, personal circumstances, gender, sexual orientation, or other unique challenges&rdquo; (President Russell M. Nelson, &ldquo;The Love and Laws of God,&rdquo; September 2019).</p>
+      <p style="line-height: 1.7; color: #2b3440;">As a university community we strive to foster an educational environment that promotes the personal dignity of every student and accept individual responsibility to eliminate racism, sexism, and nationalism. Our course participation reflects our understanding that every individual is a child of Heavenly Parents. We create learning environments in which every individual is motivated to express their opinions and perspectives and ask questions to augment discussions and learning. We listen to, learn from, and strive to consider thoughtfully the opinions of others. We use language that is polite, considerate, and courteous &mdash; even when we strongly disagree.</p>
+      <p style="line-height: 1.7; color: #2b3440;">&ldquo;Sadly, from time to time, we do hear reports of those who are at best insensitive and at worst insulting in their comments to and about others. We hear derogatory and sometimes even defamatory comments about those with different political, athletic, or ethnic views or experiences. Such behavior is completely out of place at BYU, and I enlist the aid of all to monitor carefully and, if necessary, correct any such that might occur here, however inadvertent or unintentional. I worry particularly about demeaning comments made about the career or major choices of women or men either directly or about members of the BYU community generally. We must remember that personal agency is a fundamental principle and that none of us has the right or option to criticize the lawful choices of another.&rdquo; &mdash; President Cecil O. Samuelson, Annual University Conference, August 24, 2010.</p>
+      <p style="line-height: 1.7; color: #2b3440;">&ldquo;Occasionally, we hear reports that our female faculty feel disrespected, especially by students, for choosing to work at BYU, even though each one has been approved by the BYU Board of Trustees. Brothers and sisters, these things ought not to be. Not here. Not at a university that shares a constitution with the School of the Prophets.&rdquo; &mdash; Vice President John S. Tanner, Annual University Conference, August 24, 2010.</p>

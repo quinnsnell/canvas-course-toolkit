@@ -1,0 +1,141 @@
+<!-- ===================================================================
+     CANVAS PAGE — Lab Help
+     Paste into Canvas: Pages > Edit > </> (HTML Editor)
+     Inline styles only. No JavaScript, no CSS style blocks.
+     =================================================================== -->
+
+<div style="background-color: #002E5D; color: #ffffff; padding: 24px 28px; border-radius: 6px; margin-bottom: 18px;">
+<h1 style="color: #ffffff; margin: 0 0 8px 0; font-size: 1.8em; line-height: 1.2;">Lab Help</h1>
+<p style="color: #c3d3e4; margin: 0; font-size: 1.05em; line-height: 1.5;">How the labs work, how to submit, per-lab examples, and how to do well.</p>
+</div>
+
+<p style="margin: 0 0 24px 0;">
+<a href="#getting-started" style="display: inline-block; background-color: #eef2f7; color: #002E5D; border: 1px solid #d8dee6; border-radius: 4px; padding: 10px 18px; margin-right: 6px; margin-bottom: 6px; text-decoration: none; font-weight: bold;">Getting started &darr;</a>
+<a href="#report-format" style="display: inline-block; background-color: #eef2f7; color: #002E5D; border: 1px solid #d8dee6; border-radius: 4px; padding: 10px 18px; margin-right: 6px; margin-bottom: 6px; text-decoration: none; font-weight: bold;">Report format &darr;</a>
+<a href="#tips" style="display: inline-block; background-color: #eef2f7; color: #002E5D; border: 1px solid #d8dee6; border-radius: 4px; padding: 10px 18px; margin-right: 6px; margin-bottom: 6px; text-decoration: none; font-weight: bold;">Tips for success &darr;</a>
+<a href="#examples" style="display: inline-block; background-color: #eef2f7; color: #002E5D; border: 1px solid #d8dee6; border-radius: 4px; padding: 10px 18px; margin-right: 6px; margin-bottom: 6px; text-decoration: none; font-weight: bold;">Debug examples &darr;</a>
+<a href="#extra-credit" style="display: inline-block; background-color: #eef2f7; color: #002E5D; border: 1px solid #d8dee6; border-radius: 4px; padding: 10px 18px; margin-right: 6px; margin-bottom: 6px; text-decoration: none; font-weight: bold;">Extra credit &darr;</a>
+</p>
+
+<!-- ==================== INTRO VIDEO ==================== -->
+<h2 style="color: #002E5D; border-bottom: 2px solid #002E5D; padding-bottom: 7px; margin-top: 20px; margin-bottom: 14px; font-size: 1.45em;">Watch this first</h2>
+
+<p style="line-height: 1.7; color: #2b3440;">A TA walkthrough covering how the labs are set up, loading ARFF files, and tips for a smooth first submission.</p>
+
+<p style="margin: 14px 0;">
+<video controls preload="metadata" style="width: 100%; max-width: 720px; border-radius: 6px; background: #000;">
+<source src="/courses/38965/files/13764871/download" type="video/mp4" />
+Your browser can't play the embedded video. <a href="/courses/38965/files/13764871?wrap=1">Open the video in Canvas Files</a> instead.
+</video>
+</p>
+
+<!-- ==================== GETTING STARTED ==================== -->
+<h2 id="getting-started" style="color: #002E5D; border-bottom: 2px solid #002E5D; padding-bottom: 7px; margin-top: 34px; margin-bottom: 14px; font-size: 1.45em;">Getting started</h2>
+
+<p style="line-height: 1.7; color: #2b3440;">Every lab has a notebook scaffold on GitHub. Open the notebook in Colab from the button on the assignment page &mdash; that opens a copy in your browser with everything installed and ready to run. The very first thing to do inside Colab is <strong>File &rarr; Save a copy in Drive</strong>, so your progress persists.</p>
+
+<div style="background-color: #fdf6e3; border: 1px solid #e8d9a8; border-left: 5px solid #c99700; border-radius: 4px; padding: 14px 20px; margin: 14px 0;">
+<h3 style="margin: 0 0 8px 0; font-weight: bold; color: #6b5200;">Start with the tutorial notebook</h3>
+<p style="margin: 0 0 10px 0; line-height: 1.7; color: #4a4130;">Before you dive into the first lab, work through the tutorial notebook. It covers Colab and scikit-learn basics, loading ARFF files into a DataFrame, plotting, and the small conventions that make the rest of the labs go smoothly.</p>
+<p style="margin: 0;">
+<a href="https://github.com/BYU-CS-472/CS472/blob/master/Tutorial.ipynb" style="display: inline-block; background-color: #002E5D; color: #ffffff; padding: 10px 20px; border-radius: 4px; text-decoration: none; font-weight: bold; margin-right: 8px;">Tutorial notebook on GitHub &rarr;</a>
+<a href="https://colab.research.google.com/github/BYU-CS-472/CS472/blob/master/Tutorial.ipynb" style="display: inline-block; background-color: #eef2f7; color: #002E5D; border: 1px solid #d8dee6; padding: 10px 20px; border-radius: 4px; text-decoration: none; font-weight: bold;">Open in Colab &rarr;</a>
+</p>
+</div>
+
+<div style="background-color: #eef2f7; border-left: 5px solid #002E5D; border-radius: 4px; padding: 14px 20px; margin: 14px 0 18px 0;">
+<h3 style="margin: 0 0 8px 0; font-weight: bold; color: #002E5D; font-size: 1.06em;">Prefer to run locally?</h3>
+<p style="margin: 0 0 6px 0; line-height: 1.7; color: #2b3440;">You do not need to &mdash; Colab is fully supported and is what the TAs use. If you want a local setup, install the Jupyter extension in VS Code and open the downloaded <code>.ipynb</code> there.</p>
+</div>
+
+<!-- ==================== REPORT FORMAT ==================== -->
+<h2 id="report-format" style="color: #002E5D; border-bottom: 2px solid #002E5D; padding-bottom: 7px; margin-top: 34px; margin-bottom: 14px; font-size: 1.45em;">Report format</h2>
+
+<p style="line-height: 1.7; color: #2b3440;">Lab reports are Jupyter notebooks (<code>.ipynb</code> files). Each lab has a scaffold with the section headings, code cells for your work, and Markdown cells for your discussion. Read the directions carefully and complete <strong>and discuss</strong> each subtask.</p>
+
+<p style="line-height: 1.7; color: #2b3440;">The best code is self-documenting &mdash; clear variable names, small functions &mdash; and most lines should not need comments. Label all axes on graphs, and always discuss your results.</p>
+
+<p style="line-height: 1.7; color: #2b3440;">You will use the scikit-learn version of each model to get results on real datasets and try out the options scikit-learn exposes. This gives you practical experience with a widely used industry framework, and helps you better understand each model.</p>
+
+<div style="background-color: #eef2f7; border-left: 5px solid #002E5D; border-radius: 4px; padding: 14px 20px; margin: 14px 0 4px 0;">
+<h3 style="margin: 0 0 8px 0; font-weight: bold; color: #002E5D; font-size: 1.06em;">Debug and Evaluation datasets</h3>
+<p style="margin: 0; line-height: 1.7; color: #2b3440;">Each lab provides a <strong>Debug</strong> dataset with exact expected results (accuracies, weights, etc.) for one set of hyperparameters. Use it to verify your implementation. There is also an <strong>Evaluation</strong> dataset with the same features but different values &mdash; run with the same hyperparameters and include the output in your notebook. We use your Evaluation results as a correctness check.</p>
+</div>
+
+<!-- ==================== SUBMISSION ==================== -->
+<h2 style="color: #002E5D; border-bottom: 2px solid #002E5D; padding-bottom: 7px; margin-top: 34px; margin-bottom: 14px; font-size: 1.45em;">Submission and grading</h2>
+
+<p style="line-height: 1.7; color: #2b3440;">Submit your <code>.ipynb</code> file to the corresponding lab assignment in Canvas. <strong>Run every cell before submitting</strong> so outputs, tables, and plots are visible in the file we grade.</p>
+
+<p style="line-height: 1.7; color: #2b3440;">Labs are graded primarily on positive completion, correctness of results, technical accuracy in the discussion, and perceived effort and understanding. Most parts require clear measurable results (tables, graphs) and questions where you analyze those results. If your results or answers differ significantly from expected norms, you will be marked off. A few questions are open-ended and subjective; there you are graded on effort and thought. Have fun and learn while doing the labs.</p>
+
+<!-- ==================== TIPS ==================== -->
+<h2 id="tips" style="color: #002E5D; border-bottom: 2px solid #002E5D; padding-bottom: 7px; margin-top: 34px; margin-bottom: 14px; font-size: 1.45em;">Tips for success</h2>
+
+<div style="background-color: #fdf6e3; border: 1px solid #e8d9a8; border-left: 5px solid #c99700; border-radius: 4px; padding: 14px 20px; margin: 6px 0 18px 0;">
+<h3 style="margin: 0 0 8px 0; font-weight: bold; color: #6b5200;">Do this every time</h3>
+<ul style="margin: 0; padding-left: 22px; line-height: 1.85; color: #4a4130;">
+<li>In Colab, <strong>File &rarr; Save a copy in Drive</strong> before you start editing &mdash; otherwise you lose progress when the tab closes.</li>
+<li>Turn in <code>.ipynb</code> files, and make sure every cell has been run before submitting.</li>
+<li>Match the length of your discussion to the percentage weight of the section. A 5% section may only need 1&ndash;2 sentences; a 10&ndash;15% section usually needs 3&ndash;5.</li>
+<li>Use the <a href="https://pandas.pydata.org/docs/">pandas</a> and <a href="https://scikit-learn.org/stable/">scikit-learn</a> documentation for anything you do not understand. They explain the parameters clearly and often show example code.</li>
+</ul>
+</div>
+
+<p style="line-height: 1.7; color: #2b3440;">The main goal of these labs is to help you understand how the algorithms work and where they apply. Doing the subtasks is only half of it &mdash; explaining what you did and what you observed is the other half. Even when the observation seems obvious, write a sentence to demonstrate that you noticed it. Grading is generous when it is obvious you are trying to understand and explain.</p>
+
+<div style="background-color: #eef2f7; border-left: 5px solid #002E5D; border-radius: 4px; padding: 14px 20px; margin: 18px 0;">
+<h3 style="margin: 0 0 8px 0; font-weight: bold; color: #002E5D; font-size: 1.06em;">What a good subtask write-up looks like</h3>
+<p style="margin: 0 0 10px 0; line-height: 1.7; color: #2b3440;"><em>&ldquo;In this task I divided the randomly shuffled training set into a training set (70%) and a test set (30%). I tried different values of parameter x from n&ndash;m and reported training and test set accuracy in Table y. I kept testing until m because&hellip; The accuracy on the training set was highest for values between 2&ndash;4, while for the test set the accuracy was highest for values 5 and 6.&rdquo;</em></p>
+<p style="margin: 0; line-height: 1.7; color: #2b3440;">Include sentences like: <em>This is because&hellip; Note that&hellip; I was surprised to observe&hellip; I am not sure why&hellip;, but my hypothesis is that&hellip;</em></p>
+</div>
+
+<h3 style="color: #002E5D; margin-top: 20px; margin-bottom: 8px; font-size: 1.06em;">More tools worth knowing</h3>
+<ul style="margin: 0; padding-left: 22px; line-height: 1.85; color: #2b3440;">
+<li><a href="https://github.com/BYU-CS-472/CS472/blob/master/Tutorial.ipynb">Tutorial notebook</a> (<a href="https://colab.research.google.com/github/BYU-CS-472/CS472/blob/master/Tutorial.ipynb">open in Colab</a>) &mdash; Colab, scikit-learn, loading ARFF into a DataFrame, plotting.</li>
+<li><a href="https://scikit-learn.org/stable/">scikit-learn documentation</a> &mdash; keep this open while you work.</li>
+<li><a href="https://pandas.pydata.org/">Pandas</a> &mdash; encouraged; DataFrames are especially nice to work with.</li>
+<li><a href="https://matplotlib.org/">Matplotlib</a> or Colab's built-in plotting for graphs and figures.</li>
+<li><a href="/courses/38965/pages/arff-details">ARFF details</a> &mdash; the dataset format we use.</li>
+<li><a href="/courses/38965/pages/example-graphs">Example graphs</a> &mdash; what good lab graphs look like.</li>
+<li><a href="https://archive.ics.uci.edu/">UCI Data Set repository</a> &mdash; good place to study the problems used in your assignments or find new ones. See also <a href="https://www.openml.org/">OpenML</a> and <a href="https://www.kaggle.com/">Kaggle</a>.</li>
+</ul>
+
+<!-- ==================== DEBUG EXAMPLES ==================== -->
+<h2 id="examples" style="color: #002E5D; border-bottom: 2px solid #002E5D; padding-bottom: 7px; margin-top: 34px; margin-bottom: 14px; font-size: 1.45em;">Per-lab debug examples</h2>
+
+<p style="line-height: 1.7; color: #2b3440;">Worked examples with expected numeric output. Use these to sanity-check your implementation.</p>
+
+<div style="border: 1px solid #d8dee6; border-left: 5px solid #002E5D; border-radius: 4px; padding: 4px 22px 18px 22px; background-color: #ffffff;">
+
+<h3 style="margin: 18px 0 4px 0; color: #002E5D; font-size: 1.02em; font-weight: bold;">Neural Network / Backpropagation</h3>
+<ul style="margin: 0; padding-left: 22px; line-height: 1.85; color: #2b3440;">
+<li><a href="/courses/38965/pages/perceptron-examples">Perceptron examples</a> &mdash; step-by-step traces of the perceptron update rule</li>
+<li><a href="/courses/38965/pages/simple-backprop-mlp-example">Simple backprop MLP example</a> &mdash; small hand-crafted MLP so you can check your math to 10 decimal places</li>
+<li><a href="/courses/38965/pages/another-backprop-mlp-example">Another backprop MLP example</a> &mdash; a larger worked example</li>
+</ul>
+
+<h3 style="margin: 18px 0 4px 0; color: #002E5D; font-size: 1.02em; font-weight: bold;">Decision Tree</h3>
+<ul style="margin: 0; padding-left: 22px; line-height: 1.85; color: #2b3440;">
+<li><a href="/courses/38965/pages/c4-dot-5-decision-tree-example">C4.5 decision tree example</a> &mdash; entropy calculations and induced tree for the tennis dataset</li>
+<li><a href="/courses/38965/pages/another-c4-dot-5-decision-tree-example">Another C4.5 example</a> &mdash; a longer walk-through</li>
+</ul>
+
+<h3 style="margin: 18px 0 4px 0; color: #002E5D; font-size: 1.02em; font-weight: bold;">Clustering</h3>
+<ul style="margin: 0; padding-left: 22px; line-height: 1.85; color: #2b3440;">
+<li><a href="/courses/38965/pages/labor-dataset">Labor dataset</a> &mdash; the dataset used by the debug outputs below</li>
+<li><a href="/courses/38965/pages/k-means-debug-output-for-labor-dataset">K-means debug output for the Labor dataset</a></li>
+<li><a href="/courses/38965/pages/single-link-hac-debug-output-for-labor-dataset">HAC (single linkage) debug output for the Labor dataset</a></li>
+<li><a href="/courses/38965/pages/complete-link-hac-debug-output-for-labor-dataset">HAC (complete linkage) debug output for the Labor dataset</a></li>
+</ul>
+
+</div>
+
+<!-- ==================== EXTRA CREDIT ==================== -->
+<h2 id="extra-credit" style="color: #002E5D; border-bottom: 2px solid #002E5D; padding-bottom: 7px; margin-top: 34px; margin-bottom: 14px; font-size: 1.45em;">Extra credit: implement the model yourself</h2>
+
+<p style="line-height: 1.7; color: #2b3440;">In previous versions of this class students implemented each model from scratch and then compared their results with scikit-learn. When the class was moved to a lower number, that programming was dropped &mdash; but you learn a lot from actually coding a model. For each lab we give <strong>extra credit if you also code up your own version of the model</strong> and compare it against scikit-learn.</p>
+
+<p style="line-height: 1.7; color: #2b3440;">The debug examples linked above are what you use to verify your implementation is correct. Match the expected outputs, then run against the Evaluation dataset for that lab.</p>
+
+<p style="margin-top: 30px; margin-bottom: 30px;"><a href="/courses/38965/pages/course-home" style="display: inline-block; background-color: #002E5D; color: #ffffff; padding: 12px 24px; border-radius: 4px; text-decoration: none; font-weight: bold;">&larr; Back to Course Home</a></p>
