@@ -631,23 +631,114 @@ def set_canvas(
                       "`categories` is a list of dicts: each needs "
                       "{name, weight}, optionally sub/sub_home/sub_syllabus "
                       "strings (shown beneath the category name in the "
-                      "grading table). Weights MUST sum to 100 or the tool "
-                      "refuses. After change, you typically also want to "
-                      "update canvas_assignment_groups to match (use "
-                      "set_canvas_assignment_group_weights), then render + "
-                      "push.")
+                      "grading table) and canvas_group_name (Canvas-side "
+                      "assignment-group name; defaults to the category "
+                      "name). Weights MUST sum to 100 or the tool refuses. "
+                      "Also mirrors each category's weight into "
+                      "canvas_assignment_groups so the two sections stay "
+                      "aligned; after this, run "
+                      "set_canvas_assignment_group_weights to push the new "
+                      "weights to Canvas, then render + push the pages.")
 def set_grading_breakdown(categories: list[dict], confirm: bool = False) -> dict:
-    # Validate first.
     total = sum((c.get("weight") or 0) for c in categories)
     if total != 100:
         return {"error": f"Weights must sum to 100 (got {total}). Nothing changed."}
     def mutate(doc):
-        old = list(doc["grading"]["categories"])
-        doc["grading"]["categories"] = categories
-        if old == categories:
-            return []
-        return [{"path": "grading.categories", "old": old, "new": categories}]
+        changes = []
+        old_cats = list(doc["grading"]["categories"])
+        if old_cats != categories:
+            doc["grading"]["categories"] = categories
+            changes.append({"path": "grading.categories", "old": old_cats, "new": categories})
+
+        # Mirror weights into canvas_assignment_groups so audit stays clean.
+        cag = doc.get("canvas_assignment_groups") or {}
+        for c in categories:
+            canvas_name = c.get("canvas_group_name", c["name"])
+            if canvas_name in cag:
+                old_w = cag[canvas_name]
+                if float(old_w) != float(c["weight"]):
+                    cag[canvas_name] = c["weight"]
+                    changes.append({"path": f"canvas_assignment_groups[{canvas_name!r}]",
+                                    "old": old_w, "new": c["weight"]})
+        return changes
     return _yaml_write(mutate, confirm, "rewrite grading breakdown")
+
+
+# ============================================================
+# TOOL: set_canvas_assignment_group_weights
+# ============================================================
+@mcp.tool(description="Push weights from class.yaml's canvas_assignment_groups "
+                      "map UP to Canvas (PUT group_weight on each matching "
+                      "assignment group). Dry-run by default: returns the "
+                      "planned diff (yaml weight vs. live Canvas weight) "
+                      "without touching Canvas. Set confirm=True to apply. "
+                      "Any yaml group with no matching Canvas group is "
+                      "reported as 'missing_on_canvas' and skipped; Canvas "
+                      "groups not in yaml are reported as 'extra_on_canvas' "
+                      "but never deleted. Run after set_grading_breakdown.")
+def set_canvas_assignment_group_weights(confirm: bool = False) -> dict:
+    _ensure_env()
+    cfg = _load_yaml()
+    cid = str(cfg["course"]["canvas"]["course_id"])
+
+    yaml_weights = dict(cfg.get("canvas_assignment_groups") or {})
+    if not yaml_weights:
+        return {"error": "class.yaml has no canvas_assignment_groups section; nothing to push."}
+
+    live_groups = paginate(f"/courses/{cid}/assignment_groups?per_page=50")
+    live_by_name = {g["name"]: g for g in live_groups}
+
+    planned, missing, extra = [], [], []
+    for name, yw in yaml_weights.items():
+        live = live_by_name.get(name)
+        if live is None:
+            missing.append({"group": name, "yaml_weight": yw})
+            continue
+        lw = live.get("group_weight")
+        if lw is None or float(lw) != float(yw):
+            planned.append({"group_id": live["id"], "group": name,
+                            "canvas": lw, "yaml": yw})
+    for name in live_by_name:
+        if name not in yaml_weights:
+            extra.append({"group": name, "canvas_weight": live_by_name[name].get("group_weight")})
+
+    if not planned:
+        return {
+            "mode":              "no-op",
+            "course_id":         cid,
+            "message":           "Canvas already matches canvas_assignment_groups.",
+            "missing_on_canvas": missing,
+            "extra_on_canvas":   extra,
+        }
+
+    if not confirm:
+        return {
+            "mode":              "dry-run",
+            "course_id":         cid,
+            "would_update":      planned,
+            "missing_on_canvas": missing,
+            "extra_on_canvas":   extra,
+            "note":              "Set confirm=True to PUT these group_weight values.",
+        }
+
+    successes, failures = [], []
+    for p in planned:
+        body = {"assignment_group": {"group_weight": p["yaml"]}}
+        try:
+            api("PUT", f"/courses/{cid}/assignment_groups/{p['group_id']}", body=body)
+            successes.append(p["group"])
+        except SystemExit as e:
+            failures.append({"group": p["group"], "error": str(e)[:200]})
+
+    return {
+        "mode":              "applied",
+        "course_id":         cid,
+        "updated":           successes,
+        "failure_count":     len(failures),
+        "failures":          failures[:10] if failures else [],
+        "missing_on_canvas": missing,
+        "extra_on_canvas":   extra,
+    }
 
 
 # ============================================================
@@ -944,8 +1035,9 @@ def start_new_course(
             "mode":     "dry-run (set confirm=True to overwrite class.yaml)",
             "proposed": proposed,
             "next_steps": [
-                "set_grading_breakdown    — define category weights",
-                "add_lab                   — add each lab",
+                "set_grading_breakdown              — define category weights (also mirrors to canvas_assignment_groups)",
+                "set_canvas_assignment_group_weights — push those weights to Canvas",
+                "add_lab                             — add each lab",
                 "set_ai_policy             — write the AI policy fine/not-fine lists",
                 "set_late_policy           — set the late-day rules",
                 "set_discord               — Discord invite + TA hours link",
