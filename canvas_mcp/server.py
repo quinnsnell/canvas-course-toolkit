@@ -223,6 +223,86 @@ def push_pages(
 
 
 # ============================================================
+# TOOL: set_course_home
+# ============================================================
+@mcp.tool(description="Publish a rendered page, mark it as the Canvas Pages "
+                      "Front Page, and set the course's default view to show "
+                      "that front page as the home tab. Three-in-one end-of-"
+                      "setup operation. Pass the filename as it appears in "
+                      "the pages/ dir (e.g. 'canvas-nlp-homepage.html'); the "
+                      "tool looks up its slug via class.yaml's "
+                      "pages.canvas_slugs. Dry-run by default; confirm=True "
+                      "applies.")
+def set_course_home(filename: str, confirm: bool = False) -> dict:
+    _ensure_env()
+    cfg = _load_yaml()
+    cid = str(cfg["course"]["canvas"]["course_id"])
+
+    slugs = ((cfg.get("pages") or {}).get("canvas_slugs") or {})
+    entry = slugs.get(filename)
+    if not entry:
+        return {
+            "mode":    "error",
+            "message": (
+                f"{filename!r} has no entry in pages.canvas_slugs. "
+                f"Add it with: canvas_slugs: {{ {filename}: ['Title', 'slug'] }}"
+            ),
+            "known":   list(slugs.keys()),
+        }
+    title, slug = entry[0], entry[1]
+
+    # Read current state so the dry-run preview is honest.
+    page_info, _ = api("GET", f"/courses/{cid}/pages/{slug}")
+    course_info, _ = api("GET", f"/courses/{cid}?include[]=default_view")
+    before = {
+        "page_published":  page_info.get("published"),
+        "page_front_page": page_info.get("front_page"),
+        "default_view":    course_info.get("default_view"),
+    }
+    after = {
+        "page_published":  True,
+        "page_front_page": True,
+        "default_view":    "wiki",
+    }
+    changes = {k: {"old": before[k], "new": after[k]} for k in before if before[k] != after[k]}
+
+    if not changes:
+        return {
+            "mode":     "no-op",
+            "message":  f"{filename!r} is already published, the front page, and the course home.",
+            "page_url": page_info.get("html_url"),
+            "state":    before,
+        }
+
+    if not confirm:
+        return {
+            "mode":     "dry-run (set confirm=True to apply)",
+            "page_url": page_info.get("html_url"),
+            "filename": filename,
+            "slug":     slug,
+            "title":    title,
+            "changes":  changes,
+        }
+
+    # Apply: single PUT on the page handles publish + front_page; a
+    # second PUT on the course sets default_view=wiki.
+    r1, _ = api("PUT", f"/courses/{cid}/pages/{slug}",
+                body={"wiki_page": {"published": True, "front_page": True}})
+    r2, _ = api("PUT", f"/courses/{cid}",
+                body={"course": {"default_view": "wiki"}})
+    return {
+        "mode":     "applied",
+        "page_url": r1.get("html_url"),
+        "changes":  changes,
+        "result": {
+            "page_published":  r1.get("published"),
+            "page_front_page": r1.get("front_page"),
+            "default_view":    r2.get("default_view"),
+        },
+    }
+
+
+# ============================================================
 # TOOL: list_assignments
 # ============================================================
 @mcp.tool(description="List every assignment in the course, with Canvas id, "
