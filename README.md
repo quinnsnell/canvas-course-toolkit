@@ -120,8 +120,12 @@ No `COURSE_DIR` yet in either host — the server starts without one.
 You'll use it to create the course directory, then reconfigure this
 entry (or add a sibling entry per course) with a `COURSE_DIR`.
 
-Fully quit and relaunch your host (⌘Q on macOS — not just close the
-window).
+Reload so the host picks up the entry:
+- **Claude Desktop** reads its config only at launch — **fully quit**
+  (⌘Q, not just close the window) and reopen.
+- **ChatGPT Desktop** watches `~/.codex/config.toml` and picks up new
+  `[mcp_servers.*]` entries in the next conversation — no restart
+  needed. (A full restart is still fine, just not required.)
 
 ### 3. Generate your Canvas access token
 
@@ -147,7 +151,8 @@ The agent calls, with your approval:
    - `claude_desktop_mcp_entry(server_name=..., course_dir=...)` — returns a JSON snippet for `claude_desktop_config.json`
    - `chatgpt_desktop_mcp_entry(server_name=..., course_dir=...)` — returns a TOML snippet for `~/.codex/config.toml`
 
-Paste the snippet into your host's config, fully restart, and the agent
+Paste the snippet into your host's config and reload (⌘Q + reopen for
+Claude Desktop; just start a new chat for ChatGPT Desktop). The agent
 now operates on that course. Then continue filling in details:
 
 4. `set_canvas(course_id=..., host=...)`

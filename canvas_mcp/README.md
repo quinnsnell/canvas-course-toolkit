@@ -89,9 +89,10 @@ add an `mcpServers` entry:
 }
 ```
 
-Fully restart Claude Desktop. The `canvas-cs270` tools appear in the
-server list; prompt Claude with "Show me CS 270's assignment groups"
-or similar.
+Fully restart Claude Desktop (⌘Q, not just close the window — the
+config is read only at launch). The `canvas-cs270` tools appear in
+the server list; prompt Claude with "Show me CS 270's assignment
+groups" or similar.
 
 For multiple courses, add one `mcpServers` entry per course, each with
 its own `COURSE_DIR`. The entry name ("canvas-cs270") is how you
@@ -112,7 +113,9 @@ args = ["/Users/<you>/classes/canvas-course-toolkit/canvas_mcp/server.py"]
 COURSE_DIR = "/Users/<you>/classes/cs270/canvas-data"
 ```
 
-Fully quit and relaunch ChatGPT Desktop. Verify by asking: "What MCP
+Start a new ChatGPT Desktop conversation — Codex watches
+`~/.codex/config.toml` and picks up new `[mcp_servers.*]` entries
+automatically, no app restart needed. Verify by asking: "What MCP
 tools do you have for the Canvas course toolkit?"
 
 Both hosts can be registered at the same time, pointing at the same
