@@ -742,6 +742,131 @@ def set_canvas_assignment_group_weights(confirm: bool = False) -> dict:
 
 
 # ============================================================
+# TOOL: import_from_canvas
+# ============================================================
+def _canvas_slug(title: str) -> str:
+    """Turn a Canvas assignment title into a yaml-friendly symbolic key."""
+    import re
+    s = title.lower()
+    s = re.sub(r"[^a-z0-9]+", "_", s).strip("_")
+    return s or "untitled"
+
+
+@mcp.tool(description="Pull existing state from Canvas into class.yaml. For "
+                      "an instructor who has copied a course on Canvas and is "
+                      "now connecting the toolkit: imports course name, "
+                      "assignment-group weights, every assignment's id (keyed "
+                      "by a slug of its Canvas title), and the list of Canvas "
+                      "pages. ADDITIVE by default — existing yaml values are "
+                      "preserved; set overwrite=True to replace values that "
+                      "differ from Canvas. Dry-run by default; confirm=True "
+                      "writes class.yaml. Typical first-run flow: "
+                      "set_canvas → set_instructor → import_from_canvas → "
+                      "render_pages → push_pages.")
+def import_from_canvas(confirm: bool = False, overwrite: bool = False) -> dict:
+    _ensure_env()
+    cfg = _load_yaml()
+    cid = str(cfg["course"]["canvas"]["course_id"])
+
+    # Pull Canvas state.
+    course_info, _ = api("GET", f"/courses/{cid}")
+    groups = paginate(f"/courses/{cid}/assignment_groups?include[]=assignments&per_page=50")
+    live_pages = paginate(f"/courses/{cid}/pages?per_page=100")
+
+    # Compute the diff without touching the doc.
+    canvas_title = course_info.get("name")
+    yaml_title = (cfg.get("course") or {}).get("title")
+
+    yaml_cag = dict(cfg.get("canvas_assignment_groups") or {})
+    live_cag = {g["name"]: g.get("group_weight", 0) for g in groups}
+
+    yaml_cids = dict(cfg.get("canvas_assignment_ids") or {})
+    reverse_cids = {v: k for k, v in yaml_cids.items()}
+    live_assignments = []
+    for g in groups:
+        for a in g.get("assignments", []):
+            live_assignments.append((a["id"], a["name"]))
+
+    yaml_pages = list(cfg.get("canvas_pages") or [])
+    yaml_page_slugs = {p.get("slug") for p in yaml_pages}
+
+    diff = {"title": None, "groups": [], "assignments": [], "pages": []}
+
+    # course.title
+    if canvas_title and canvas_title != yaml_title:
+        if not yaml_title or overwrite:
+            diff["title"] = {"old": yaml_title, "new": canvas_title}
+
+    # canvas_assignment_groups
+    for name, weight in live_cag.items():
+        if name not in yaml_cag:
+            diff["groups"].append({"group": name, "old": None, "new": weight})
+        elif float(yaml_cag[name]) != float(weight) and overwrite:
+            diff["groups"].append({"group": name, "old": yaml_cag[name], "new": weight})
+
+    # canvas_assignment_ids (keyed by slug of title; skip assignments already mapped
+    # under any symbolic name so instructor-chosen names are preserved).
+    for canvas_id, title in live_assignments:
+        if canvas_id in reverse_cids:
+            continue
+        slug = _canvas_slug(title)
+        if slug not in yaml_cids:
+            diff["assignments"].append({"slug": slug, "id": canvas_id, "title": title, "old": None})
+        elif yaml_cids[slug] != canvas_id and overwrite:
+            diff["assignments"].append({"slug": slug, "id": canvas_id, "title": title, "old": yaml_cids[slug]})
+
+    # canvas_pages — add anything not already listed.
+    for p in live_pages:
+        if p["url"] not in yaml_page_slugs:
+            diff["pages"].append({"slug": p["url"], "title": p["title"], "published": p.get("published", False)})
+
+    changes_count = (1 if diff["title"] else 0) + len(diff["groups"]) + len(diff["assignments"]) + len(diff["pages"])
+    if changes_count == 0:
+        return {
+            "mode":      "no-op",
+            "course_id": cid,
+            "message":   "class.yaml already reflects everything on Canvas (use overwrite=True to force-sync differing values).",
+        }
+
+    if not confirm:
+        return {
+            "mode":      "dry-run (set confirm=True to write)",
+            "course_id": cid,
+            "diff":      diff,
+            "summary": {
+                "title_change":      diff["title"] is not None,
+                "groups_to_add":     len(diff["groups"]),
+                "assignments_to_add": len(diff["assignments"]),
+                "pages_to_add":      len(diff["pages"]),
+            },
+        }
+
+    def mutate(doc):
+        applied = []
+        if diff["title"]:
+            doc["course"]["title"] = diff["title"]["new"]
+            applied.append({"path": "course.title", "old": diff["title"]["old"], "new": diff["title"]["new"]})
+        if diff["groups"]:
+            cag = doc.setdefault("canvas_assignment_groups", {})
+            for g in diff["groups"]:
+                cag[g["group"]] = g["new"]
+                applied.append({"path": f"canvas_assignment_groups[{g['group']!r}]", "old": g["old"], "new": g["new"]})
+        if diff["assignments"]:
+            cids = doc.setdefault("canvas_assignment_ids", {})
+            for a in diff["assignments"]:
+                cids[a["slug"]] = a["id"]
+                applied.append({"path": f"canvas_assignment_ids.{a['slug']}", "old": a["old"], "new": a["id"]})
+        if diff["pages"]:
+            pages_list = doc.setdefault("canvas_pages", [])
+            for p in diff["pages"]:
+                pages_list.append(p)
+                applied.append({"path": f"canvas_pages[+{p['slug']}]", "old": None, "new": p})
+        return applied
+
+    return _yaml_write(mutate, confirm, "import state from Canvas")
+
+
+# ============================================================
 # TOOL: add_lab
 # ============================================================
 @mcp.tool(description="Append a lab to class.yaml's labs.items list, or "

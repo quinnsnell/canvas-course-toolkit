@@ -104,7 +104,8 @@
 <h4 style="margin: 18px 0 6px 0; color: #5a6675; font-size: 0.93em; font-weight: bold; text-transform: uppercase; letter-spacing: 0.04em;">The seven projects</h4>
 <ol style="margin: 0; padding-left: 22px; line-height: 1.8;">
 {%- for lab in labs["items"] %}
-<li>{% if lab.github %}<a href="{{ lab.github }}">{{ lab.name }}</a>{% else %}{{ lab.name }}{% endif %}</li>
+{%- set lab_id = canvas_assignment_ids[lab.canvas_slug] if lab.canvas_slug and canvas_assignment_ids and lab.canvas_slug in canvas_assignment_ids else None %}
+<li>{% if lab_id %}<a href="/courses/{{ course.canvas.course_id }}/assignments/{{ lab_id }}">{{ lab.name }}</a>{% elif lab.github %}<a href="{{ lab.github }}">{{ lab.name }}</a>{% else %}{{ lab.name }}{% endif %}</li>
 {%- endfor %}
 </ol>
 
@@ -149,7 +150,8 @@
 
 <ul style="margin: 16px 0 0 0; padding-left: 20px; line-height: 1.8;">
 {%- for exam in exams["items"] %}
-<li><strong>{{ exam.name }}</strong> <span style="color: #5a6675;">&mdash; {{ exam.location }} ({{ exam.weight_pct }}%){% if exam.cumulative %}, cumulative{% endif %}</span></li>
+{%- set exam_id = canvas_assignment_ids[exam.canvas_slug] if exam.canvas_slug and canvas_assignment_ids and exam.canvas_slug in canvas_assignment_ids else None %}
+<li>{% if exam_id %}<a href="/courses/{{ course.canvas.course_id }}/assignments/{{ exam_id }}"><strong>{{ exam.name }}</strong></a>{% else %}<strong>{{ exam.name }}</strong>{% endif %} <span style="color: #5a6675;">&mdash; {{ exam.location }} ({{ exam.weight_pct }}%){% if exam.cumulative %}, cumulative{% endif %}</span></li>
 {%- endfor %}
 </ul>
 

@@ -157,7 +157,8 @@ now operates on that course. Then continue filling in details:
 
 4. `set_canvas(course_id=..., host=...)`
 5. `set_instructor(name=..., email=...)`
-6. `set_discord(invite_url=..., ...)`, `set_ai_policy`, `add_lab`, etc.
+6. `import_from_canvas` — pulls course title, assignment-group weights, every assignment's id, and the list of Canvas pages into class.yaml. Additive; `overwrite=True` to replace differing values.
+7. `set_discord(invite_url=..., ...)`, `set_ai_policy`, `add_lab`, etc. — fill in the fields Canvas doesn't carry.
 
 > **Taking over the same course (Canvas Export → Import) from a previous instructor:**
 >
@@ -166,6 +167,12 @@ now operates on that course. Then continue filling in details:
 
 The agent calls `onboard_after_canvas_import` which chains:
 `create_course_dir` → `set_canvas_token` → `fork_course_for_new_semester` → `map_assignment_ids` → `render_pages` → `push_pages` → `health_check`.
+
+> **Starting from a Canvas course that already has content (copied from a previous semester):**
+>
+> "My CS 574 course is already populated on Canvas — I just want the toolkit to know about it. Course id 40584. Pull what's there."
+
+The agent calls `import_from_canvas`, which populates `canvas_assignment_groups`, `canvas_assignment_ids` (keyed by slug of each Canvas title), and `canvas_pages` from the live Canvas state. From there you only hand-author the fields Canvas doesn't carry (grading narrative, AI policy, late policy) and render.
 
 ### Driving multiple courses
 
