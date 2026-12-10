@@ -99,10 +99,20 @@ def build_context():
     return ctx
 
 
+def _effective_structural(context):
+    """If class.yaml has `pages.structural: [template.j2, ...]`, use that;
+    otherwise fall back to the default STRUCTURAL map. Each template name
+    `canvas-X.html.j2` is paired with its output name `canvas-X.html`."""
+    override = ((context.get("pages") or {}).get("structural")) or None
+    if override is None:
+        return STRUCTURAL
+    return {t: t.removesuffix(".j2") for t in override}
+
+
 def render_structural(env, context, out_dir, only=None):
     """Render each structural template. Returns list of (path, bytes_written)."""
     out = []
-    for tmpl_name, out_name in STRUCTURAL.items():
+    for tmpl_name, out_name in _effective_structural(context).items():
         if only and out_name != only:
             continue
         tmpl = env.get_template(tmpl_name)
@@ -231,7 +241,7 @@ def main():
     _render_structural_orig = render_structural
     def render_structural_with_post(env, context, out_dir, only=None):
         results = []
-        for tmpl_name, out_name in STRUCTURAL.items():
+        for tmpl_name, out_name in _effective_structural(context).items():
             if only and out_name != only:
                 continue
             tmpl = env.get_template(tmpl_name)
