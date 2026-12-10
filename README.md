@@ -2,7 +2,7 @@
 
 A Python toolkit for running a university course on Canvas, driven by a
 structured `class.yaml` and an MCP server so an AI agent (Claude Desktop,
-ChatGPT Enterprise, any MCP client) can manage the course through
+ChatGPT Desktop, any MCP client) can manage the course through
 conversation: push HTML pages, create in-class quizzes, bulk-grade,
 merge external exam scores, plot grade histograms, and flag at-risk
 students — all from the yaml plus the Canvas REST API.
@@ -85,9 +85,13 @@ python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-### 2. Register a bare MCP entry in Claude Desktop
+### 2. Register a bare MCP entry in your AI host
 
-Edit `~/Library/Application Support/Claude/claude_desktop_config.json`
+Pick the host(s) you'll drive the course from. Both can point at the
+same server; you can register in both.
+
+**Claude Desktop** — edit
+`~/Library/Application Support/Claude/claude_desktop_config.json`
 (macOS) or `%APPDATA%\Claude\claude_desktop_config.json` (Windows) and
 add to `mcpServers`:
 
@@ -102,11 +106,22 @@ add to `mcpServers`:
 }
 ```
 
-No `COURSE_DIR` yet — the server starts without one. You'll use it
-to create the course directory, then reconfigure this entry (or add
-a sibling entry per course) with a `COURSE_DIR`.
+**ChatGPT Desktop** (macOS) — edit `~/.codex/config.toml` (create it if
+missing; the file is shared with the Codex CLI and IDE extension) and
+append:
 
-Restart Claude Desktop.
+```toml
+[mcp_servers.canvas-toolkit]
+command = "python3"
+args = ["/Users/<you>/classes/canvas-course-toolkit/canvas_mcp/server.py"]
+```
+
+No `COURSE_DIR` yet in either host — the server starts without one.
+You'll use it to create the course directory, then reconfigure this
+entry (or add a sibling entry per course) with a `COURSE_DIR`.
+
+Fully quit and relaunch your host (⌘Q on macOS — not just close the
+window).
 
 ### 3. Generate your Canvas access token
 
@@ -116,22 +131,24 @@ immediately — Canvas will not show it again.
 
 ### 4. One conversation for everything else
 
-Open Claude Desktop and prompt:
+Open your AI host (Claude Desktop or ChatGPT Desktop) and prompt:
 
 > **New course from the example:**
 >
 > "Create a new course directory at `~/classes/cs574/canvas-data` from
 > the cs270 example. Here's my Canvas token: `xxx`. Course id is
-> `40584`. I'm Jane Smith `<jsmith@byu.edu>`. Generate the Claude
-> Desktop entry I need to re-register the server with that course."
+> `40584`. I'm Jane Smith `<jsmith@byu.edu>`. Generate the MCP entry I
+> need to re-register the server with that course."
 
 The agent calls, with your approval:
 1. `create_course_dir(dest=..., from_example='cs270')` — mkdir, copy example, chmod stub `.env`
 2. `set_canvas_token(token=..., course_dir=...)` — writes `.env` at mode 600
-3. `claude_desktop_mcp_entry(server_name=..., course_dir=...)` — returns the JSON snippet
+3. Pick the one that matches your host:
+   - `claude_desktop_mcp_entry(server_name=..., course_dir=...)` — returns a JSON snippet for `claude_desktop_config.json`
+   - `chatgpt_desktop_mcp_entry(server_name=..., course_dir=...)` — returns a TOML snippet for `~/.codex/config.toml`
 
-Paste the snippet into your Claude Desktop config, restart, and the
-agent now operates on that course. Then continue filling in details:
+Paste the snippet into your host's config, fully restart, and the agent
+now operates on that course. Then continue filling in details:
 
 4. `set_canvas(course_id=..., host=...)`
 5. `set_instructor(name=..., email=...)`
@@ -158,10 +175,12 @@ means switching which MCP server the tool call routes to.
   in Canvas and re-run `set_canvas_token`.
 - **`404 Not Found` on the course** — wrong `course_id`. Re-run
   `set_canvas(course_id=<correct>)`.
-- **Claude Desktop doesn't see the tools** — check the path in
-  `claude_desktop_config.json` is absolute and the Python at that path
-  can import `mcp`. Run `python3 /path/to/canvas-course-toolkit/canvas_mcp/server.py`
-  manually; it should print nothing and wait for input (stdio).
+- **Host doesn't see the tools** — check the path in the host's config
+  (`claude_desktop_config.json` or `~/.codex/config.toml`) is absolute
+  and the Python at that path can import `mcp`. Run
+  `python3 /path/to/canvas-course-toolkit/canvas_mcp/server.py` manually;
+  it should print nothing and wait for input (stdio). Logs for Claude
+  Desktop land in `~/Library/Logs/Claude/mcp-server-<name>.log`.
 
 ---
 

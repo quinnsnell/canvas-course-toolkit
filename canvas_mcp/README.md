@@ -1,12 +1,12 @@
 # Canvas Course Toolkit — MCP server
 
 Exposes the toolkit's Canvas + class.yaml operations as MCP tools so an
-agent (Claude Desktop, ChatGPT Enterprise, any MCP client) can manage
+agent (Claude Desktop, ChatGPT Desktop, any MCP client) can manage
 a course through conversation. **All data stays on your machine** —
 stdio transport, no network between agent and tool, student PII never
 leaves your laptop unless you explicitly paste it into chat.
 
-## Tool catalog (20 tools)
+## Tool catalog (28 tools)
 
 ### Phase 2A — low-level primitives
 
@@ -82,28 +82,44 @@ add an `mcpServers` entry:
   "mcpServers": {
     "canvas-cs270": {
       "command": "python3",
-      "args": ["/Users/snell/classes/cs270/Canvas/canvas_mcp/server.py"]
+      "args": ["/Users/<you>/classes/canvas-course-toolkit/canvas_mcp/server.py"],
+      "env": { "COURSE_DIR": "/Users/<you>/classes/cs270/canvas-data" }
     }
   }
 }
 ```
 
-Restart Claude Desktop. The `canvas-cs270` tools appear in the
+Fully restart Claude Desktop. The `canvas-cs270` tools appear in the
 server list; prompt Claude with "Show me CS 270's assignment groups"
 or similar.
 
-For multiple courses, add one `mcpServers` entry per course (each
-pointing at its own cloned toolkit). The entry name ("canvas-cs270")
-is how you address that course when you have several active.
+For multiple courses, add one `mcpServers` entry per course, each with
+its own `COURSE_DIR`. The entry name ("canvas-cs270") is how you
+address that course when you have several active.
 
-## Configure in ChatGPT Enterprise
+## Configure in ChatGPT Desktop (macOS)
 
-ChatGPT Enterprise's MCP connector takes the same shape via its
-workspace settings. Point it at the local `python3
-canvas_mcp/server.py` command. (If your Enterprise tier doesn't
-support stdio MCP yet, run the toolkit's MCP server behind the HTTP
-transport instead — add `mcp.run("streamable-http")` as an entry
-point; not covered in this prototype.)
+ChatGPT Desktop uses Codex under the hood, which reads
+`~/.codex/config.toml` (shared with the Codex CLI and IDE extension).
+Create the file if it doesn't exist and append:
+
+```toml
+[mcp_servers.canvas-cs270]
+command = "python3"
+args = ["/Users/<you>/classes/canvas-course-toolkit/canvas_mcp/server.py"]
+
+[mcp_servers.canvas-cs270.env]
+COURSE_DIR = "/Users/<you>/classes/cs270/canvas-data"
+```
+
+Fully quit and relaunch ChatGPT Desktop. Verify by asking: "What MCP
+tools do you have for the Canvas course toolkit?"
+
+Both hosts can be registered at the same time, pointing at the same
+server. To generate the correct snippet for a given course from the
+agent itself, call `claude_desktop_mcp_entry` or
+`chatgpt_desktop_mcp_entry` — both return a snippet + the config file
+path to paste it into.
 
 ## Example prompts
 
