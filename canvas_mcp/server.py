@@ -1666,7 +1666,8 @@ def set_canvas_token(
                       "drives a specific course directory. Also returns the "
                       "platform-specific config file path. This tool cannot "
                       "edit the config file itself (Claude reads it at startup "
-                      "and it may contain other servers we shouldn't touch).")
+                      "and it may contain other servers we shouldn't touch). "
+                      "For ChatGPT Desktop (macOS), use chatgpt_desktop_mcp_entry.")
 def claude_desktop_mcp_entry(
     server_name: str,
     course_dir: str | None = None,
@@ -1704,6 +1705,49 @@ def claude_desktop_mcp_entry(
             "Merge the snippet below into it. For multiple courses, add one "
             "entry per course, each with its own COURSE_DIR.",
             "Save, then restart Claude Desktop.",
+        ],
+    }
+
+
+@mcp.tool(description="Return the TOML snippet to paste into ChatGPT Desktop's "
+                      "Codex config (~/.codex/config.toml) so that this MCP "
+                      "server drives a specific course directory. ChatGPT "
+                      "Desktop, the Codex CLI, and the Codex IDE extension "
+                      "share one config file. This tool cannot edit the file "
+                      "itself (it may contain other servers we shouldn't touch) "
+                      "— paste the snippet by hand. For Claude Desktop, use "
+                      "claude_desktop_mcp_entry.")
+def chatgpt_desktop_mcp_entry(
+    server_name: str,
+    course_dir: str | None = None,
+) -> dict:
+    cd = Path(course_dir).expanduser().resolve() if course_dir else get_course_dir()
+    server_path = ROOT / "canvas_mcp" / "server.py"
+
+    # TOML by hand: trivial for this shape (string values only, no special chars).
+    lines = [
+        f"[mcp_servers.{server_name}]",
+        f'command = "python3"',
+        f'args = ["{server_path}"]',
+        f"",
+        f"[mcp_servers.{server_name}.env]",
+        f'COURSE_DIR = "{cd}"',
+    ]
+    snippet = "\n".join(lines)
+    config_path = "~/.codex/config.toml"
+
+    return {
+        "mode":        "ok",
+        "config_path": config_path,
+        "server_name": server_name,
+        "course_dir":  str(cd),
+        "snippet":     snippet,
+        "instructions": [
+            f"Open {config_path} (create it if it doesn't exist).",
+            "Append the snippet below. If there's already an [mcp_servers.*] "
+            "table with this name, replace that block.",
+            "Save, then fully quit and reopen ChatGPT Desktop.",
+            "Verify from ChatGPT by asking what MCP tools are available.",
         ],
     }
 
