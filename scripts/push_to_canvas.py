@@ -53,6 +53,44 @@ PAGES = {
 }
 
 
+def _pages_from_yaml():
+    """Read class.yaml's `pages.canvas_slugs` section and return a dict
+    of {filename: (title, slug)}. Returns {} if the section is absent.
+
+    Format in class.yaml:
+      pages:
+        canvas_slugs:
+          canvas-nlp-homepage.html: ["Course Home", "canvas-nlp-homepage"]
+          ...
+    """
+    from _common import class_yaml_path
+    path = class_yaml_path()
+    if not path.exists():
+        return {}
+    import re
+    text = path.read_text(encoding="utf-8")
+    m = re.search(r"^pages:\s*\n((?:[ \t]+.*\n)+)", text, re.M)
+    if not m:
+        return {}
+    body = m.group(1)
+    cs_m = re.search(r"^\s+canvas_slugs:\s*\n((?:\s+.*\n)+)", body, re.M)
+    if not cs_m:
+        return {}
+    out = {}
+    for line in cs_m.group(1).splitlines():
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        entry_m = re.match(
+            r"([\w\-./]+):\s*\[\s*['\"]([^'\"]+)['\"]\s*,\s*['\"]([^'\"]+)['\"]\s*\]",
+            stripped,
+        )
+        if entry_m:
+            filename, title, slug = entry_m.group(1), entry_m.group(2), entry_m.group(3)
+            out[filename] = (title, slug)
+    return out
+
+
 def canvas_request(method, host, token, path, body=None):
     url = f"https://{host}/api/v1{path}"
     headers = {"Authorization": f"Bearer {token}", "Accept": "application/json"}
@@ -130,20 +168,27 @@ def main():
     host, course_id, token = load_env()
     pages_dir = get_course_dir() / "pages"
 
+    # Merge class.yaml's pages.canvas_slugs (if any) over the built-in
+    # PAGES dict. This lets a course declare its own filename -> (title,
+    # slug) entries without editing this script.
+    pages_map = dict(PAGES)
+    pages_map.update(_pages_from_yaml())
+
     verify(host, token, course_id)
 
     if args.only:
-        if args.only not in PAGES:
+        if args.only not in pages_map:
             sys.exit(
                 f"Unknown file: {args.only}\n"
-                f"Known files: {', '.join(PAGES)}"
+                f"Known files: {', '.join(pages_map)}\n"
+                f"(Add new entries under pages.canvas_slugs in class.yaml.)"
             )
         files = [args.only]
     else:
-        files = list(PAGES)
+        files = list(pages_map)
 
     for filename in files:
-        title, slug = PAGES[filename]
+        title, slug = pages_map[filename]
         push_page(host, token, course_id, filename, title, slug, args.publish, args.dry_run, pages_dir)
 
     print("Done.")

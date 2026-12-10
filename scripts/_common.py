@@ -109,20 +109,39 @@ def _course_from_yaml():
 
 
 def load_env():
-    """Resolve (CANVAS_HOST, CANVAS_COURSE, CANVAS_TOKEN) from any of:
-      1. Shell environment variables (highest priority)
-      2. <course_dir>/.env for CANVAS_TOKEN (and CANVAS_HOST/COURSE in
-         legacy setups that still define them here)
-      3. <course_dir>/class.yaml for CANVAS_HOST and CANVAS_COURSE
+    """Resolve (CANVAS_HOST, CANVAS_COURSE, CANVAS_TOKEN).
+
+    Course identity (CANVAS_HOST, CANVAS_COURSE) is AUTHORITATIVE in
+    class.yaml — if it's present there, it wins over anything in .env
+    or the shell. This prevents cross-course mis-routing when an old
+    .env file carries another course's id. If you truly need to point
+    a run at a different course for testing, edit class.yaml (or add
+    a --course arg).
+
+    Secrets (CANVAS_TOKEN) always come from shell env or .env.
+
     Exits with a helpful error if CANVAS_TOKEN is missing.
     """
     _load_dotenv()
-    if not os.environ.get('CANVAS_HOST') or not os.environ.get('CANVAS_COURSE'):
-        yhost, ycid = _course_from_yaml()
-        if yhost and not os.environ.get('CANVAS_HOST'):
-            os.environ['CANVAS_HOST'] = yhost
-        if ycid and not os.environ.get('CANVAS_COURSE'):
-            os.environ['CANVAS_COURSE'] = ycid
+    yhost, ycid = _course_from_yaml()
+    if yhost:
+        prev = os.environ.get('CANVAS_HOST')
+        if prev and prev != yhost:
+            print(
+                f"[canvas-toolkit] note: CANVAS_HOST={prev!r} in env ignored; "
+                f"class.yaml value {yhost!r} wins. Remove CANVAS_HOST from .env.",
+                file=sys.stderr,
+            )
+        os.environ['CANVAS_HOST'] = yhost
+    if ycid:
+        prev = os.environ.get('CANVAS_COURSE')
+        if prev and prev != ycid:
+            print(
+                f"[canvas-toolkit] note: CANVAS_COURSE={prev!r} in env ignored; "
+                f"class.yaml value {ycid!r} wins. Remove CANVAS_COURSE from .env.",
+                file=sys.stderr,
+            )
+        os.environ['CANVAS_COURSE'] = ycid
 
     missing = [n for n in ('CANVAS_TOKEN',) if not os.environ.get(n)]
     if missing:
