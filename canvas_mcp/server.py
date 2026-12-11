@@ -10,6 +10,9 @@ Low-level tools (Phase 2A):
     at_risk_report             counts (opt-in names) of struggling students
     fetch_page                 live body of a Canvas page
     map_assignment_ids         propose + (with confirm) write canvas id mapping
+    planner_read_schedule      Class Planner schedule as last published
+    planner_add_notes          queue notes for planner days (confirm required)
+    planner_remove_pending_notes  withdraw queued notes (confirm required)
 
 Each destructive tool defaults to a dry-run and requires an explicit
 `confirm=True` to actually commit. Each PII-bearing tool defaults to
@@ -1955,6 +1958,249 @@ def chatgpt_desktop_mcp_entry(
             "Verify from ChatGPT by asking what MCP tools are available.",
         ],
     }
+
+
+# ============================================================
+# Class Planner (CanvasSchedulePlugin) integration
+#
+# The planner keeps its working copy in the instructor's browser, so
+# tools can't edit it directly. Two files in the course's Canvas Files
+# are the shared ground:
+#   schedule-planner.json  written by the planner's Publish (read here)
+#   planner-inbox.json     notes queued here; the planner's toolbar
+#                          Refresh places them on their days, then removes
+#                          them (deleting the file when it's empty)
+# Notes are markdown-lite text, not HTML (the planner renders and
+# escapes them): blank-line paragraphs, "- " bullets, "1. " lists,
+# **bold**, *italic*, `code`, [label](https://...) or
+# [label](/courses/...) links.
+# ============================================================
+PLANNER_SCHEDULE_FILE = "schedule-planner.json"
+PLANNER_INBOX_FILE = "planner-inbox.json"
+
+
+def _planner_find_file(cid: str, name: str):
+    files = paginate(f"/courses/{cid}/files?search_term={name}&per_page=50")
+    matches = [f for f in files
+               if name in ((f.get("display_name") or "").lower(), (f.get("filename") or "").lower())]
+    matches.sort(key=lambda f: f.get("created_at") or "", reverse=True)
+    return matches[0] if matches else None
+
+
+def _planner_download_json(cid: str, name: str):
+    import json as _json
+    import urllib.request
+    f = _planner_find_file(cid, name)
+    if not f:
+        return None
+    with urllib.request.urlopen(f["url"]) as r:   # pre-signed download URL
+        return _json.loads(r.read().decode("utf-8"))
+
+
+def _planner_upload_json(cid: str, name: str, data) -> dict:
+    import json as _json
+    import urllib.error
+    import urllib.request
+    from upload_file import multipart_body
+    payload_bytes = _json.dumps(data, indent=1).encode("utf-8")
+    init, _ = api("POST", f"/courses/{cid}/files", body={
+        "name": name, "size": len(payload_bytes), "content_type": "application/json",
+        "parent_folder_path": "", "on_duplicate": "overwrite",
+    })
+    boundary, payload = multipart_body(init["upload_params"], name, "application/json", payload_bytes)
+    req = urllib.request.Request(init["upload_url"], data=payload, method="POST",
+                                 headers={"Content-Type": f"multipart/form-data; boundary={boundary}"})
+    try:
+        with urllib.request.urlopen(req) as r:
+            raw = r.read()
+    except urllib.error.HTTPError as e:
+        raise RuntimeError(f"Upload failed: {e.code} {e.reason}: {e.read().decode('utf-8', 'replace')[:300]}")
+    try:
+        return _json.loads(raw.decode("utf-8")) if raw else {}
+    except Exception:
+        return {}
+
+
+def _planner_html_to_text(html: str) -> str:
+    from html.parser import HTMLParser
+
+    class _T(HTMLParser):
+        def __init__(self):
+            super().__init__()
+            self.out = []
+        def handle_starttag(self, tag, attrs):
+            if tag in ("p", "div", "br", "li", "ul", "ol", "h1", "h2", "h3", "h4"):
+                self.out.append("\n")
+            if tag == "li":
+                self.out.append("- ")
+        def handle_data(self, d):
+            self.out.append(d)
+
+    t = _T()
+    t.feed(html or "")
+    lines = [ln.strip() for ln in "".join(t.out).splitlines()]
+    return "\n".join(ln for ln in lines if ln)
+
+
+def _planner_inbox(cid: str) -> dict:
+    inbox = _planner_download_json(cid, PLANNER_INBOX_FILE) or {}
+    notes = inbox.get("notes") if isinstance(inbox, dict) else None
+    return {"version": 1, "notes": notes if isinstance(notes, list) else []}
+
+
+@mcp.tool(description="Read the Class Planner schedule as last PUBLISHED from "
+                      "the planner (schedule-planner.json in Canvas Files): one "
+                      "entry per class day with holiday, module header, "
+                      "assignments and notes (as text), plus notes queued by "
+                      "planner_add_notes that the planner hasn't picked up yet. "
+                      "Unpublished edits in the planner are not visible here. "
+                      "Optional start_date/end_date (YYYY-MM-DD) filter. Read-only.")
+def planner_read_schedule(start_date: str | None = None, end_date: str | None = None) -> dict:
+    _ensure_env()
+    cid = _course_id()
+    sched = _planner_download_json(cid, PLANNER_SCHEDULE_FILE)
+    inbox = _planner_inbox(cid)
+    applied = set((sched or {}).get("inboxApplied") or [])
+    pending = [n for n in inbox["notes"] if n.get("id") not in applied]
+    if not sched:
+        return {"published": False, "pending_notes": pending,
+                "note": "No published planner schedule yet. Publish from the planner first."}
+
+    setup = sched.get("setup") or {}
+    items = sched.get("items") or {}
+    schedule = sched.get("schedule") or {}
+    holidays = sched.get("holidays") or {}
+    modules = sched.get("modules") or {}
+    dates = set(schedule) | set(holidays) | set(modules) | set(sched.get("extraDays") or [])
+    # include empty teaching days too
+    try:
+        from datetime import date as _d, timedelta as _td
+        codes = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"]
+        days = set(setup.get("classDays") or [])
+        d0 = _d.fromisoformat(setup["startDate"]); d1 = _d.fromisoformat(setup["endDate"])
+        while d0 <= d1:
+            if codes[d0.weekday()] in days:
+                dates.add(d0.isoformat())
+            d0 += _td(days=1)
+    except Exception:
+        pass
+
+    out = []
+    for d in sorted(dates):
+        if (start_date and d < start_date) or (end_date and d > end_date):
+            continue
+        entries = []
+        for iid in schedule.get(d, []):
+            it = items.get(iid) or {}
+            if it.get("type") == "assign":
+                entries.append({"kind": "quiz" if it.get("isQuiz") else "assignment",
+                                "title": it.get("title"), "canvas_id": it.get("canvasId")})
+            elif it.get("type") == "rich":
+                entries.append({"kind": "note", "text": _planner_html_to_text(it.get("html"))})
+        mod = modules.get(d)
+        out.append({
+            "date": d,
+            "weekday": datetime.fromisoformat(d).strftime("%a"),
+            **({"holiday": holidays[d]} if d in holidays else {}),
+            **({"module_header": mod.get("title") if isinstance(mod, dict) else mod} if mod else {}),
+            "items": entries,
+        })
+    return {
+        "published": True,
+        "published_at": sched.get("publishedAt"),
+        "course_title": setup.get("courseTitle"),
+        "days": out,
+        "pending_notes": pending,
+    }
+
+
+@mcp.tool(description="Queue notes for days in the Class Planner. `notes` is a "
+                      "list of {date: 'YYYY-MM-DD', text: str, position: 'end'|"
+                      "'start' (optional)}. Text is markdown-lite: blank-line "
+                      "paragraphs, '- ' bullets, '1. ' lists, **bold**, *italic*, "
+                      "`code`, [label](https://...) or [label](/courses/...) links "
+                      "(no HTML). Notes land on their days when the instructor "
+                      "clicks Refresh from Canvas in the planner toolbar; a date "
+                      "that isn't a class day is added as an extra day. Writes "
+                      "planner-inbox.json to Canvas Files; the planner removes "
+                      "each note from it once placed (and deletes the file when "
+                      "empty). Dry-run by default.")
+def planner_add_notes(notes: list[dict], confirm: bool = False) -> dict:
+    import re
+    import uuid
+    _ensure_env()
+    cid = _course_id()
+    clean, errors = [], []
+    for i, n in enumerate(notes or []):
+        date = str((n or {}).get("date") or "").strip()
+        text = str((n or {}).get("text") or "").strip()
+        pos = (n or {}).get("position") or "end"
+        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", date):
+            errors.append(f"notes[{i}]: date must be YYYY-MM-DD, got {date!r}")
+            continue
+        try:
+            datetime.fromisoformat(date)
+        except ValueError:
+            errors.append(f"notes[{i}]: {date!r} is not a real date")
+            continue
+        if not text:
+            errors.append(f"notes[{i}]: text is empty")
+            continue
+        if pos not in ("end", "start"):
+            errors.append(f"notes[{i}]: position must be 'end' or 'start'")
+            continue
+        clean.append({"id": uuid.uuid4().hex[:12], "date": date, "text": text, "position": pos,
+                      "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds")})
+    if errors:
+        return {"error": "Fix these and retry; nothing was written.", "problems": errors}
+    if not clean:
+        return {"error": "No notes given."}
+
+    sched = _planner_download_json(cid, PLANNER_SCHEDULE_FILE) or {}
+    setup = sched.get("setup") or {}
+    warnings = []
+    if setup.get("startDate") and setup.get("endDate"):
+        for n in clean:
+            if not (setup["startDate"] <= n["date"] <= setup["endDate"]):
+                warnings.append(f"{n['date']} is outside the semester ({setup['startDate']} to {setup['endDate']}).")
+
+    if not confirm:
+        return {"mode": "dry-run (set confirm=True to queue)", "course_id": cid,
+                "would_queue": [{k: n[k] for k in ("date", "position", "text")} for n in clean],
+                "warnings": warnings}
+
+    # Drop notes the published planner says it already placed, then append.
+    applied = set(sched.get("inboxApplied") or [])
+    inbox = _planner_inbox(cid)
+    kept = [n for n in inbox["notes"] if n.get("id") not in applied]
+    inbox["notes"] = kept + clean
+    _planner_upload_json(cid, PLANNER_INBOX_FILE, inbox)
+    return {
+        "mode": "queued",
+        "queued": [{"id": n["id"], "date": n["date"]} for n in clean],
+        "pending_total": len(inbox["notes"]),
+        "warnings": warnings,
+        "next_step": "In the planner, click Refresh from Canvas (toolbar) to place the notes, then Publish.",
+    }
+
+
+@mcp.tool(description="Withdraw queued planner notes (by id, from "
+                      "planner_read_schedule's pending_notes or planner_add_notes) "
+                      "before the planner picks them up. Notes already placed "
+                      "must be deleted in the planner itself. Dry-run by default.")
+def planner_remove_pending_notes(ids: list[str], confirm: bool = False) -> dict:
+    _ensure_env()
+    cid = _course_id()
+    inbox = _planner_inbox(cid)
+    want = set(ids or [])
+    removing = [n for n in inbox["notes"] if n.get("id") in want]
+    missing = sorted(want - {n.get("id") for n in removing})
+    if not confirm:
+        return {"mode": "dry-run (set confirm=True to remove)", "would_remove": removing, "not_found": missing}
+    inbox["notes"] = [n for n in inbox["notes"] if n.get("id") not in want]
+    _planner_upload_json(cid, PLANNER_INBOX_FILE, inbox)
+    return {"mode": "removed", "removed": [n["id"] for n in removing], "not_found": missing,
+            "pending_total": len(inbox["notes"])}
 
 
 # ------------------------------------------------------------
