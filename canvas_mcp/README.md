@@ -6,14 +6,20 @@ a course through conversation. **All data stays on your machine** —
 stdio transport, no network between agent and tool, student PII never
 leaves your laptop unless you explicitly paste it into chat.
 
-## Tool catalog (28 tools)
+## Tool catalog (35 tools)
+
+Every course-scoped tool takes `course=` (a folder name such as
+`cs574`, a course code such as `CS 574`, a Canvas course id, or an
+absolute path). Call `list_courses` to see the choices. The tools
+marked *no `course=`* below act across courses or take their own
+path / `course_id` argument.
 
 ### Phase 2A — low-level primitives
 
 | Tool | What it does | Side effects |
 |---|---|---|
 | `read_class_yaml` | Return the full class.yaml as a dict | none |
-| `render_pages` | Run `scripts/render.py` to rebuild `course-info/pages/` | writes locally |
+| `render_pages` | Run `scripts/render.py` to rebuild `<course>/pages/` | writes locally |
 | `push_pages` | Push rendered pages to Canvas | **requires `confirm=True`**; DRY-RUN by default |
 | `list_assignments` | Every Canvas assignment with id, group, due, published | read-only |
 | `list_assignment_groups` | Groups + weights + assignment counts | read-only |
@@ -41,6 +47,37 @@ leaves your laptop unless you explicitly paste it into chat.
 | `start_new_course` | Reset class.yaml for a NEW course | **destructive**; refuses to overwrite non-stub unless `force=True` + `confirm=True` |
 | `fork_course_for_new_semester` | Swap term + course_id + optional instructor + Discord | dry-run → confirm |
 | `health_check` | Comprehensive readiness audit (6 categories of checks) | read-only |
+| `import_from_canvas` | Pull title, group weights, assignment ids and pages from live Canvas into class.yaml | dry-run → confirm; additive unless `overwrite=True` |
+| `onboard_after_canvas_import` | fork → map ids → render → push this course's structural pages (from `pages.structural`) → health check | dry-run → confirm |
+
+### Course registry, Canvas writes, scheduling
+
+| Tool | What it does | Side effects |
+|---|---|---|
+| `list_courses` | Every course under `CANVAS_COURSES_ROOT` (*no `course=`*) | read-only |
+| `set_canvas_assignment_group_weights` | Push `canvas_assignment_groups` weights to Canvas | Canvas side; **confirm required** |
+| `set_course_home` | Publish a page, make it the front page, set the course home to it | Canvas side; **confirm required** |
+| `shift_due_dates` | Shift every assignment date by N days (*no `course=`; own `course_id`*) | Canvas side; **confirm required** |
+| `reschedule_to_semester` | Move dates across semesters by (week, weekday) (*no `course=`; own `course_id`*) | Canvas side; **confirm** + `acknowledge_warnings` past `target_end` |
+| `remove_lab` | Remove a lab from `labs.items` | dry-run → confirm |
+
+### Class Planner
+
+| Tool | What it does | Side effects |
+|---|---|---|
+| `planner_read_schedule` | Last published planner schedule, per class day | read-only |
+| `planner_add_notes` | Queue notes onto planner days | **confirm required** |
+| `planner_delete_notes` | Delete notes by id | **confirm required** |
+| `planner_remove_pending_notes` | Withdraw queued notes before the planner places them | **confirm required** |
+
+### Bootstrap (*no `course=`*)
+
+| Tool | What it does | Side effects |
+|---|---|---|
+| `create_course_dir` | Copy a scrubbed example into a new course dir | writes locally |
+| `set_canvas_token` | Write `CANVAS_TOKEN` to `<course_dir>/.env` (mode 600) | writes locally |
+| `claude_desktop_mcp_entry` | JSON snippet for `claude_desktop_config.json` | none |
+| `chatgpt_desktop_mcp_entry` | TOML snippet for `~/.codex/config.toml` | none |
 
 ## Safety rules baked in
 
@@ -50,6 +87,14 @@ leaves your laptop unless you explicitly paste it into chat.
 - **PII is opt-in.** `at_risk_report` returns only aggregate counts
   (`active_students`, `past_due_labs`, flag totals) unless you pass
   `include_names=True`.
+- **Canvas failures come back as tool errors.** `scripts/_common.py`
+  reports a failed Canvas call or a missing token with `sys.exit`, which
+  suits the CLI scripts. Every tool runs inside a wrapper that turns that
+  `SystemExit` into an ordinary error for the agent, so one bad call
+  can't end the server process.
+- **One course at a time.** Each tool call runs under a process-wide
+  lock with `os.environ` snapshotted and restored, so a call for one
+  course can't see another course's `COURSE_DIR` or token.
 - **Course config is machine-managed.** `class.yaml` is written only
   via tool calls, never hand-edited. Every write preserves comments
   and formatting (via `ruamel.yaml` round-trip).
@@ -62,14 +107,14 @@ Dependencies (system Python 3.10+):
 python3 -m pip install --user "mcp[cli]" ruamel.yaml jinja2
 ```
 
-The toolkit's `.env` at the repo root must have:
+Each course directory's `.env` (`<course_dir>/.env`, mode 600) must have:
 
 ```
 CANVAS_TOKEN=your-canvas-personal-access-token
 ```
 
-Course id and host come from `course-info/class.yaml`, not `.env` —
-so one token works across every course you have cloned.
+Course id and host come from `<course_dir>/class.yaml`, not `.env`.
+(A legacy `.env` at the toolkit root is still read if a course has none.)
 
 ## Configure in Claude Desktop
 
@@ -80,23 +125,24 @@ add an `mcpServers` entry:
 ```json
 {
   "mcpServers": {
-    "canvas-cs270": {
+    "canvas": {
       "command": "python3",
       "args": ["/Users/<you>/classes/canvas-course-toolkit/canvas_mcp/server.py"],
-      "env": { "COURSE_DIR": "/Users/<you>/classes/cs270/canvas-data" }
+      "env": { "CANVAS_COURSES_ROOT": "/Users/<you>/classes" }
     }
   }
 }
 ```
 
 Fully restart Claude Desktop (⌘Q, not just close the window — the
-config is read only at launch). The `canvas-cs270` tools appear in
-the server list; prompt Claude with "Show me CS 270's assignment
-groups" or similar.
+config is read only at launch). One `canvas` entry drives every course
+it finds under `CANVAS_COURSES_ROOT` (`<sub>/canvas-data/class.yaml` or
+`<sub>/class.yaml`); prompt Claude with "Show me CS 270's assignment
+groups" and it passes `course="cs270"`.
 
-For multiple courses, add one `mcpServers` entry per course, each with
-its own `COURSE_DIR`. The entry name ("canvas-cs270") is how you
-address that course when you have several active.
+The older per-course setup still works: give an entry
+`"env": { "COURSE_DIR": "/Users/<you>/classes/cs270/canvas-data" }`
+and calls without `course=` fall back to that directory.
 
 ## Configure in ChatGPT Desktop (macOS)
 
@@ -105,12 +151,12 @@ ChatGPT Desktop uses Codex under the hood, which reads
 Create the file if it doesn't exist and append:
 
 ```toml
-[mcp_servers.canvas-cs270]
+[mcp_servers.canvas]
 command = "python3"
 args = ["/Users/<you>/classes/canvas-course-toolkit/canvas_mcp/server.py"]
 
-[mcp_servers.canvas-cs270.env]
-COURSE_DIR = "/Users/<you>/classes/cs270/canvas-data"
+[mcp_servers.canvas.env]
+CANVAS_COURSES_ROOT = "/Users/<you>/classes"
 ```
 
 Start a new ChatGPT Desktop conversation — Codex watches
@@ -119,10 +165,9 @@ automatically, no app restart needed. Verify by asking: "What MCP
 tools do you have for the Canvas course toolkit?"
 
 Both hosts can be registered at the same time, pointing at the same
-server. To generate the correct snippet for a given course from the
-agent itself, call `claude_desktop_mcp_entry` or
-`chatgpt_desktop_mcp_entry` — both return a snippet + the config file
-path to paste it into.
+server. `claude_desktop_mcp_entry` and `chatgpt_desktop_mcp_entry`
+return a per-course (`COURSE_DIR`) snippet plus the config file path
+to paste it into.
 
 ## Example prompts
 
@@ -156,8 +201,7 @@ path to paste it into.
   LLM reads it once at the start of a session and plans edits
   against it. Writes are atomic field updates (Phase 2B tools) so
   the LLM never regenerates the whole yaml.
-- **Phase 2B/2C** will add mid-level operations (`create_in_class_quiz`,
-  `add_lab`, `set_grading_breakdown`, `audit_canvas_vs_yaml`) and
-  course-building workflows (`start_new_course`,
-  `fork_course_for_new_semester`, `health_check`,
-  `pre_semester_checklist`).
+- **One file.** `server.py` is the whole tool surface. Course-scoped
+  tools wear `@_course_param` under `@mcp.tool(...)`; the rest wear
+  `@_guarded`. Both run the call under `_COURSE_LOCK` with `os.environ`
+  restored afterwards and `SystemExit` turned into `RuntimeError`.
