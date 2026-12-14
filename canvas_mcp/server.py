@@ -13,6 +13,7 @@ Low-level tools (Phase 2A):
     planner_read_schedule      Class Planner schedule as last published
     planner_add_notes          queue notes for planner days (confirm required)
     planner_remove_pending_notes  withdraw queued notes (confirm required)
+    planner_delete_notes       delete notes from the planner (confirm required)
 
 Each destructive tool defaults to a dry-run and requires an explicit
 `confirm=True` to actually commit. Each PII-bearing tool defaults to
@@ -1967,7 +1968,7 @@ def chatgpt_desktop_mcp_entry(
 # tools can't edit it directly. Two files in the course's Canvas Files
 # are the shared ground:
 #   schedule-planner.json  written by the planner's Publish (read here)
-#   planner-inbox.json     notes queued here; the planner's toolbar
+#   planner-inbox.json     notes (and note-delete requests) queued here; the planner's toolbar
 #                          Refresh places them on their days, then removes
 #                          them (deleting the file when it's empty)
 # Notes are markdown-lite text, not HTML (the planner renders and
@@ -2051,8 +2052,9 @@ def _planner_inbox(cid: str) -> dict:
 @mcp.tool(description="Read the Class Planner schedule as last PUBLISHED from "
                       "the planner (schedule-planner.json in Canvas Files): one "
                       "entry per class day with holiday, module header, "
-                      "assignments and notes (as text), plus notes queued by "
-                      "planner_add_notes that the planner hasn't picked up yet. "
+                      "assignments and notes (as text, with note_id for "
+                      "planner_delete_notes), plus inbox requests (notes to add, "
+                      "notes to delete) the planner hasn't picked up yet. "
                       "Unpublished edits in the planner are not visible here. "
                       "Optional start_date/end_date (YYYY-MM-DD) filter. Read-only.")
 def planner_read_schedule(start_date: str | None = None, end_date: str | None = None) -> dict:
@@ -2061,7 +2063,11 @@ def planner_read_schedule(start_date: str | None = None, end_date: str | None = 
     sched = _planner_download_json(cid, PLANNER_SCHEDULE_FILE)
     inbox = _planner_inbox(cid)
     applied = set((sched or {}).get("inboxApplied") or [])
-    pending = [n for n in inbox["notes"] if n.get("id") not in applied]
+    pending = [
+        ({"id": n.get("id"), "op": "delete", "note_id": n.get("item_id"), "date": n.get("date")}
+         if n.get("op") == "delete" else n)
+        for n in inbox["notes"] if n.get("id") not in applied
+    ]
     if not sched:
         return {"published": False, "pending_notes": pending,
                 "note": "No published planner schedule yet. Publish from the planner first."}
@@ -2096,7 +2102,7 @@ def planner_read_schedule(start_date: str | None = None, end_date: str | None = 
                 entries.append({"kind": "quiz" if it.get("isQuiz") else "assignment",
                                 "title": it.get("title"), "canvas_id": it.get("canvasId")})
             elif it.get("type") == "rich":
-                entries.append({"kind": "note", "text": _planner_html_to_text(it.get("html"))})
+                entries.append({"kind": "note", "note_id": iid, "text": _planner_html_to_text(it.get("html"))})
         mod = modules.get(d)
         out.append({
             "date": d,
@@ -2181,6 +2187,68 @@ def planner_add_notes(notes: list[dict], confirm: bool = False) -> dict:
         "pending_total": len(inbox["notes"]),
         "warnings": warnings,
         "next_step": "In the planner, click Refresh from Canvas (toolbar) to place the notes, then Publish.",
+    }
+
+
+@mcp.tool(description="Delete notes from the Class Planner by note_id (from "
+                      "planner_read_schedule). A note still waiting in the inbox "
+                      "is simply withdrawn; a note already on the planner gets a "
+                      "delete request that the planner carries out on its next "
+                      "toolbar Refresh from Canvas, as one undoable step. Only "
+                      "notes can be deleted, never assignments. The planner skips "
+                      "a note the instructor edited after the last Publish. "
+                      "Dry-run by default.")
+def planner_delete_notes(note_ids: list[str], confirm: bool = False) -> dict:
+    import uuid
+    _ensure_env()
+    cid = _course_id()
+    sched = _planner_download_json(cid, PLANNER_SCHEDULE_FILE) or {}
+    items = sched.get("items") or {}
+    where = {iid: d for d, ids in (sched.get("schedule") or {}).items() for iid in ids}
+    applied = set(sched.get("inboxApplied") or [])
+    inbox = _planner_inbox(cid)
+    pending_adds = {n.get("id"): n for n in inbox["notes"] if n.get("op", "add") == "add"}
+
+    withdraw, requests, problems = [], [], []
+    for nid in note_ids or []:
+        nid = str(nid).strip()
+        raw = nid[len("inbox-"):] if nid.startswith("inbox-") else nid
+        if raw in pending_adds and raw not in applied:
+            withdraw.append(raw)
+            continue
+        it = items.get(nid)
+        if not it:
+            problems.append(f"{nid}: not in the published schedule (publish from the planner first if it's new)")
+            continue
+        if it.get("type") != "rich":
+            problems.append(f"{nid}: is an assignment, not a note; delete assignments in Canvas")
+            continue
+        requests.append({
+            "id": uuid.uuid4().hex[:12], "op": "delete", "item_id": nid,
+            "date": where.get(nid), "expect_html": it.get("html") or "",
+            "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        })
+    if problems:
+        return {"error": "Fix these and retry; nothing was written.", "problems": problems}
+    if not withdraw and not requests:
+        return {"error": "No note ids given."}
+
+    preview = {
+        "withdraw_pending": [{"id": w, "date": pending_adds[w].get("date"), "text": pending_adds[w].get("text")} for w in withdraw],
+        "delete_from_planner": [{"note_id": r["item_id"], "date": r["date"],
+                                 "text": _planner_html_to_text(r["expect_html"])} for r in requests],
+    }
+    if not confirm:
+        return {"mode": "dry-run (set confirm=True to queue)", "course_id": cid, **preview}
+
+    kept = [n for n in inbox["notes"] if n.get("id") not in applied and n.get("id") not in set(withdraw)]
+    inbox["notes"] = kept + requests
+    _planner_upload_json(cid, PLANNER_INBOX_FILE, inbox)
+    return {
+        "mode": "queued", **preview,
+        "pending_total": len(inbox["notes"]),
+        "next_step": ("In the planner, click Refresh from Canvas (toolbar); the deletions are one "
+                      "Undo step there. Then Publish.") if requests else "Withdrawn; nothing to do in the planner.",
     }
 
 
