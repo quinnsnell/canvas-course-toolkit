@@ -1,20 +1,20 @@
 #!/usr/bin/env python3
-"""Render course pages from course-info/class.yaml + Jinja templates.
+"""Render course pages from <course>/class.yaml + Jinja templates.
 
-Produces the course-info/pages/ directory that push_to_canvas.py reads.
+Produces the <course>/pages/ directory that push_to_canvas.py reads.
 For each page:
 
   - Structural pages (home, syllabus) render from templates/pages/*.j2
     using the merged context of class.yaml + the institution's
     boilerplate bundle (templates/boilerplate/<slug>.yaml).
 
-  - Static pages copy verbatim from course-info/pages-src/*.html.
+  - Static pages copy verbatim from <course>/pages-src/*.html.
     These are discipline- or course-specific pages whose content
     doesn't fit a template cleanly (exam study guide, lab help,
     debug-output examples, etc.).
 
 Output:
-  - course-info/pages/*.html — the complete set, ready for push.
+  - <course>/pages/*.html — the complete set, ready for push.
 
 Usage:
   python3 scripts/render.py                      # build in place
@@ -144,7 +144,7 @@ def _static_sources(course_slug=None):
 
 def copy_static(out_dir, only=None, course_id=None, course_slug=None):
     """Copy every hand-authored page into out_dir. Reads from the active
-    course-info/pages-src/ first, then from
+    <course>/pages-src/ first, then from
     course-info.examples/<course_slug>/pages-src/ for any file not in
     the active directory. Substitutes {{COURSE_ID}} with the course's
     Canvas id so static pages are portable across course shells.

@@ -117,8 +117,10 @@ args = ["/Users/<you>/classes/canvas-course-toolkit/canvas_mcp/server.py"]
 ```
 
 No `COURSE_DIR` yet in either host — the server starts without one.
-You'll use it to create the course directory, then reconfigure this
-entry (or add a sibling entry per course) with a `COURSE_DIR`.
+You'll use it to create the course directory. After that, add
+`"env": { "CANVAS_COURSES_ROOT": "/Users/<you>/classes" }` to this one
+entry and it drives every course under that folder (see "Driving
+multiple courses" below).
 
 Reload so the host picks up the entry:
 - **Claude Desktop** reads its config only at launch — **fully quit**
@@ -158,15 +160,19 @@ now operates on that course. Then continue filling in details:
 4. `set_canvas(course_id=..., host=...)`
 5. `set_instructor(name=..., email=...)`
 6. `import_from_canvas` — pulls course title, assignment-group weights, every assignment's id, and the list of Canvas pages into class.yaml. Additive; `overwrite=True` to replace differing values.
-7. `set_discord(invite_url=..., ...)`, `set_ai_policy`, `add_lab`, etc. — fill in the fields Canvas doesn't carry.
+7. `add_lab`, `set_grading_breakdown`, `set_course`, etc. — fill in the fields Canvas doesn't carry.
 
 > **Taking over the same course (Canvas Export → Import) from a previous instructor:**
 >
 > "I just imported CS 270 from Quinn for Winter 2027. New course id
 > 45678. I'm Peter Killian `<pkillian@byu.edu>`. Onboard me."
 
-The agent calls `onboard_after_canvas_import` which chains:
-`create_course_dir` → `set_canvas_token` → `fork_course_for_new_semester` → `map_assignment_ids` → `render_pages` → `push_pages` → `health_check`.
+The agent calls `onboard_after_canvas_import`, which chains: fork
+class.yaml to the new term / course id / instructor → `map_assignment_ids`
+→ `render_pages` → push this course's structural pages (the ones listed
+in `pages.structural`, or home + syllabus by default) → `health_check`.
+The course directory and token must already exist (`create_course_dir`,
+`set_canvas_token`).
 
 > **Starting from a Canvas course that already has content (copied from a previous semester):**
 >
@@ -176,10 +182,16 @@ The agent calls `import_from_canvas`, which populates `canvas_assignment_groups`
 
 ### Driving multiple courses
 
-Every MCP server instance is tied to one course via `COURSE_DIR`. For
-more than one course, add a server entry per course (distinct names,
-distinct `COURSE_DIR` env vars). Switching courses in a conversation
-means switching which MCP server the tool call routes to.
+One server entry drives every course. Set `CANVAS_COURSES_ROOT` (default:
+the folder above the toolkit) and leave `COURSE_DIR` unset; the server
+finds each `<sub>/canvas-data/class.yaml` or `<sub>/class.yaml` under it,
+and every course-scoped tool takes `course=` (`list_courses` shows the
+choices). Each course keeps its own `.env` token, and class.yaml's
+`course.canvas` host and id always win over anything in `.env`.
+
+The older per-course setup (one entry per course, each with its own
+`COURSE_DIR`) still works: calls without `course=` fall back to that
+entry's `COURSE_DIR`.
 
 ### Troubleshooting
 

@@ -87,14 +87,38 @@ def _load_dotenv():
         os.environ.setdefault(k, v)
 
 
-_YAML_HOST_RE = re.compile(r'^\s*host:\s*["\']?([^"\'\s#]+)', re.M)
-_YAML_CID_RE  = re.compile(r'^\s*course_id:\s*(\d+)', re.M)
+_YAML_HOST_RE = re.compile(r'^\s+host:\s*["\']?([^"\'\s#]+)', re.M)
+_YAML_CID_RE  = re.compile(r'^\s+course_id:\s*(\d+)', re.M)
+
+
+def _canvas_block(text):
+    """Return the text of the `canvas:` mapping nested under the
+    top-level `course:` key, or '' if there isn't one. Used only when
+    ruamel.yaml is unavailable, so the regexes below can't match a
+    `host:` / `course_id:` key elsewhere in the file."""
+    course = re.search(r'^course:[^\n]*\n((?:[ \t]+.*\n|[ \t]*\n|#.*\n)*)', text + '\n', re.M)
+    if not course:
+        return ''
+    body = course.group(1)
+    canvas = re.search(r'^([ \t]+)canvas:[^\n]*\n', body, re.M)
+    if not canvas:
+        return ''
+    indent = len(canvas.group(1))
+    lines = []
+    for line in body[canvas.end():].splitlines():
+        if line.strip() and len(line) - len(line.lstrip()) <= indent:
+            break
+        lines.append(line)
+    return '\n'.join(lines) + '\n'
 
 
 def _course_from_yaml():
-    """Pull course.canvas.{host, course_id} from class.yaml without
-    requiring a yaml library (regex-level extraction on known keys).
-    Returns (host, course_id) or (None, None) if not found."""
+    """Pull course.canvas.{host, course_id} from class.yaml.
+    Returns (host, course_id) as strings, or None for each one missing.
+
+    Parses with ruamel.yaml when it's installed (it is a toolkit
+    requirement); otherwise falls back to regexes scoped to the
+    course.canvas block, so scripts still run without a yaml library."""
     path = class_yaml_path()
     if not path.exists():
         return None, None
@@ -102,8 +126,22 @@ def _course_from_yaml():
         text = path.read_text(encoding='utf-8')
     except Exception:
         return None, None
-    host_m = _YAML_HOST_RE.search(text)
-    cid_m  = _YAML_CID_RE.search(text)
+    try:
+        from ruamel.yaml import YAML
+    except ImportError:
+        YAML = None
+    if YAML is not None:
+        try:
+            doc = YAML(typ='safe').load(text) or {}
+            canvas = ((doc.get('course') or {}).get('canvas') or {})
+            host, cid = canvas.get('host'), canvas.get('course_id')
+            return (str(host) if host else None,
+                    str(cid) if cid is not None else None)
+        except Exception:
+            pass  # malformed yaml: fall through to the regexes
+    block = _canvas_block(text)
+    host_m = _YAML_HOST_RE.search(block)
+    cid_m  = _YAML_CID_RE.search(block)
     return (host_m.group(1) if host_m else None,
             cid_m.group(1)  if cid_m  else None)
 

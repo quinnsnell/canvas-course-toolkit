@@ -1,19 +1,10 @@
 #!/usr/bin/env python3
 """Canvas Course Toolkit — MCP server (stdio transport).
 
-Low-level tools (Phase 2A):
-    read_class_yaml            dict of current course config
-    render_pages               run scripts/render.py
-    push_pages                 push rendered pages to Canvas (confirm required)
-    list_assignments           every assignment in the course
-    list_assignment_groups     groups + weights
-    at_risk_report             counts (opt-in names) of struggling students
-    fetch_page                 live body of a Canvas page
-    map_assignment_ids         propose + (with confirm) write canvas id mapping
-    planner_read_schedule      Class Planner schedule as last published
-    planner_add_notes          queue notes for planner days (confirm required)
-    planner_remove_pending_notes  withdraw queued notes (confirm required)
-    planner_delete_notes       delete notes from the planner (confirm required)
+One FastMCP server drives every course under $CANVAS_COURSES_ROOT.
+Course-scoped tools take a `course=` argument (see `_course_param`);
+`list_courses` shows what can be passed. The full tool catalog is in
+canvas_mcp/README.md.
 
 Each destructive tool defaults to a dry-run and requires an explicit
 `confirm=True` to actually commit. Each PII-bearing tool defaults to
@@ -23,7 +14,7 @@ student-level detail.
 Run:
     python3 canvas_mcp/server.py        # starts stdio transport
 
-Claude Desktop / ChatGPT Enterprise configure this as an MCP server
+Claude Desktop and ChatGPT Desktop (Codex) configure this as an MCP server
 by pointing at the above command. See README.md.
 """
 from __future__ import annotations
@@ -117,6 +108,14 @@ def _ensure_env():
     load_env()
 
 
+def _structural_pages(cfg) -> list[str]:
+    """Output filenames of the structural pages (home, syllabus, …) that
+    scripts/render.py renders for this course: `pages.structural` in
+    class.yaml if set, else render.py's default (the CS 270 layout)."""
+    import render  # scripts/ is on sys.path
+    return list(render._effective_structural(cfg).values())
+
+
 def _parse_iso(s: str | None) -> datetime | None:
     if not s:
         return None
@@ -164,9 +163,10 @@ def _yaml_write(mutator, confirm: bool, description: str) -> dict:
 # ------------------------------------------------------------
 # Course registry + per-call `course` parameter
 #
-# Each MCP connector is launched with COURSE_DIR pointing at one
-# course's dir, but every tool also accepts a `course=` argument that
-# names a different course. The decorator below:
+# The live connector is launched with no COURSE_DIR, so every
+# course-scoped tool must be called with `course=`. (If COURSE_DIR is
+# set, calls without `course=` fall back to it — the old per-course
+# connector mode.) The decorator below:
 #   1. Looks the name up in the registry under $CANVAS_COURSES_ROOT
 #      (defaults to the parent of the toolkit root — so with the
 #      toolkit at ~/classes/canvas-course-toolkit, it scans ~/classes).
@@ -188,11 +188,13 @@ _COURSE_PARAM_DESC = (
 # without the drop, the previous course's token would stick.
 _COURSE_ENV_KEYS = ("CANVAS_TOKEN", "CANVAS_HOST", "CANVAS_COURSE")
 
-# RLock so the wrapper can re-enter itself: onboard_after_canvas_import
-# calls map_assignment_ids and health_check from inside its own body,
-# and each of those hits this same wrapper. The re-entry uses the
-# already-set COURSE_DIR (no env swap), so there's no correctness risk;
-# the lock just has to not deadlock on the same thread.
+# Every tool call (decorated with _course_param or _guarded) runs under
+# this lock, because the env swap mutates process-wide os.environ and an
+# undecorated tool running at the same time would otherwise see another
+# course's COURSE_DIR / CANVAS_TOKEN. It's an RLock so a tool may call
+# another wrapped tool from inside its own body without deadlocking.
+# (onboard_after_canvas_import calls map_assignment_ids.fn and
+# health_check.fn, the raw functions, which skip the wrapper entirely.)
 _COURSE_LOCK = threading.RLock()
 
 
@@ -331,6 +333,61 @@ def _resolve_course(course_arg: str) -> _CourseInfo:
     )
 
 
+def _exit_message(e: SystemExit) -> str:
+    return str(e.code) if e.code not in (None, 0) else "aborted (SystemExit)"
+
+
+def _call_scoped(fn, args, kwargs, info: _CourseInfo | None):
+    """Run `fn` under _COURSE_LOCK with os.environ snapshotted and
+    restored. With `info`, swap COURSE_DIR to that course and drop the
+    cached CANVAS_* vars first.
+
+    _common.api() and load_env() report failures with sys.exit(), which
+    is right for the CLI scripts but would end the server process (or at
+    least skip every `except Exception`) here. Turn it into a
+    RuntimeError so the agent gets an ordinary tool error back.
+    """
+    with _COURSE_LOCK:
+        snapshot = dict(os.environ)
+        try:
+            if info is not None:
+                os.environ["COURSE_DIR"] = str(info.dir)
+                for k in _COURSE_ENV_KEYS:
+                    os.environ.pop(k, None)
+            return fn(*args, **kwargs)
+        except SystemExit as e:
+            raise RuntimeError(_exit_message(e)) from None
+        finally:
+            os.environ.clear()
+            os.environ.update(snapshot)
+
+
+def _with_signature(wrapper, fn, extra_params=()):
+    """Give `wrapper` the signature of `fn` (plus `extra_params`) with
+    real types. server.py uses `from __future__ import annotations`, so
+    raw annotations are strings, and FastMCP builds each tool's JSON
+    schema from inspect.signature; resolve them via get_type_hints.
+    """
+    hints = get_type_hints(fn, include_extras=True)
+    orig_sig = inspect.signature(fn)
+    new_params = [p.replace(annotation=hints.get(p.name, p.annotation))
+                  for p in orig_sig.parameters.values()]
+    new_params.extend(extra_params)
+    return_anno = hints.get("return", orig_sig.return_annotation)
+    wrapper.__signature__ = orig_sig.replace(  # type: ignore[attr-defined]
+        parameters=new_params, return_annotation=return_anno)
+    wrapper.__annotations__ = {
+        p.name: p.annotation for p in new_params
+        if p.annotation is not inspect.Parameter.empty
+    }
+    if return_anno is not inspect.Parameter.empty:
+        wrapper.__annotations__["return"] = return_anno
+    # Convenience handle for in-process callers (e.g. onboard_after_canvas_import
+    # calling map_assignment_ids from within its own body).
+    wrapper.fn = fn  # type: ignore[attr-defined]
+    return wrapper
+
+
 def _course_param(fn):
     """Add a `course: str | None = None` kwarg to a tool.
 
@@ -338,28 +395,16 @@ def _course_param(fn):
     CANVAS_* env vars for the body of the call, then restore. When
     omitted, fall back to the server's own COURSE_DIR (existing
     single-course connectors keep working); if COURSE_DIR is also
-    unset, error with the list of known courses.
-
-    The wrapper's __signature__ / __annotations__ are built from the
-    original function's type hints resolved via get_type_hints, because
-    server.py uses `from __future__ import annotations` (so the raw
-    annotations are strings) and FastMCP 1.30 builds the tool's JSON
-    schema from inspect.signature.
+    unset, error with the list of known courses. Either way the call
+    runs under _COURSE_LOCK and SystemExit becomes RuntimeError
+    (see _call_scoped).
     """
-    hints = get_type_hints(fn, include_extras=True)
-    orig_sig = inspect.signature(fn)
-    new_params = []
-    for p in orig_sig.parameters.values():
-        anno = hints.get(p.name, p.annotation)
-        new_params.append(p.replace(annotation=anno))
-    new_params.append(inspect.Parameter(
+    course_param = inspect.Parameter(
         "course",
         inspect.Parameter.KEYWORD_ONLY,
         default=None,
         annotation=Annotated[str | None, pydantic.Field(description=_COURSE_PARAM_DESC)],
-    ))
-    return_anno = hints.get("return", orig_sig.return_annotation)
-    new_sig = orig_sig.replace(parameters=new_params, return_annotation=return_anno)
+    )
 
     @functools.wraps(fn)
     def wrapper(*args, **kwargs):
@@ -371,31 +416,21 @@ def _course_param(fn):
                     "set. Call `list_courses` to see available courses, then "
                     "pass course=<folder-name>."
                 )
-            return fn(*args, **kwargs)
+            return _call_scoped(fn, args, kwargs, None)
+        return _call_scoped(fn, args, kwargs, _resolve_course(course_arg))
 
-        info = _resolve_course(course_arg)
-        with _COURSE_LOCK:
-            snapshot = dict(os.environ)
-            try:
-                os.environ["COURSE_DIR"] = str(info.dir)
-                for k in _COURSE_ENV_KEYS:
-                    os.environ.pop(k, None)
-                return fn(*args, **kwargs)
-            finally:
-                os.environ.clear()
-                os.environ.update(snapshot)
+    return _with_signature(wrapper, fn, (course_param,))
 
-    wrapper.__signature__ = new_sig  # type: ignore[attr-defined]
-    wrapper.__annotations__ = {
-        p.name: p.annotation for p in new_params
-        if p.annotation is not inspect.Parameter.empty
-    }
-    if return_anno is not inspect.Parameter.empty:
-        wrapper.__annotations__["return"] = return_anno
-    # Convenience handle for in-process callers (e.g. onboard_after_canvas_import
-    # calling map_assignment_ids from within its own body).
-    wrapper.fn = fn  # type: ignore[attr-defined]
-    return wrapper
+
+def _guarded(fn):
+    """For tools that are NOT course-scoped (no `course=`): same lock,
+    env snapshot/restore and SystemExit → RuntimeError as _course_param,
+    without the course swap. Put it directly under @mcp.tool(...)."""
+    @functools.wraps(fn)
+    def wrapper(*args, **kwargs):
+        return _call_scoped(fn, args, kwargs, None)
+
+    return _with_signature(wrapper, fn)
 
 
 # ------------------------------------------------------------
@@ -417,6 +452,7 @@ mcp = MCPServer(name="canvas-course-toolkit")
                       "server's default (matches COURSE_DIR). Pass the "
                       "`folder` or `course_code` value as the `course` "
                       "argument on any other tool to act on that course.")
+@_guarded
 def list_courses() -> list:
     reg = _scan_courses()
     default = os.environ.get("COURSE_DIR")
@@ -456,7 +492,7 @@ def read_class_yaml() -> dict:
 # ============================================================
 # TOOL: render_pages
 # ============================================================
-@mcp.tool(description="Regenerate course-info/pages/ from class.yaml + templates + "
+@mcp.tool(description="Regenerate <course>/pages/ from class.yaml + templates + "
                       "pages-src. Returns the list of files produced and their sizes. "
                       "Does not touch Canvas. Safe to run anytime; idempotent.")
 @_course_param
@@ -477,7 +513,7 @@ def render_pages(only: str | None = None) -> dict:
 # ============================================================
 # TOOL: push_pages   (destructive — confirm required)
 # ============================================================
-@mcp.tool(description="Push the rendered pages in course-info/pages/ to Canvas. "
+@mcp.tool(description="Push the rendered pages in <course>/pages/ to Canvas. "
                       "DESTRUCTIVE — overwrites whatever is live on Canvas for each "
                       "page's slug. By default this is a DRY RUN that shows what "
                       "would change. Set confirm=True to actually push. "
@@ -647,7 +683,7 @@ def list_assignment_groups() -> list:
                       "Syllabus. Pass the page's slug (e.g. 'course-home', "
                       "'exam-study-guides') or 'syllabus' for the syllabus tab. "
                       "Returns the HTML as stored on Canvas RIGHT NOW — which "
-                      "may differ from what's in course-info/pages/ if someone "
+                      "may differ from what's in <course>/pages/ if someone "
                       "edited the page in Canvas's Rich Content Editor.")
 @_course_param
 def fetch_page(slug: str) -> dict:
@@ -1469,7 +1505,7 @@ def audit_canvas_vs_yaml() -> dict:
 # ============================================================
 # TOOL: start_new_course   (destructive — overwrites class.yaml)
 # ============================================================
-@mcp.tool(description="Initialize course-info/class.yaml for a NEW course. "
+@mcp.tool(description="Initialize <course>/class.yaml for a NEW course. "
                       "Overwrites the current class.yaml with a skeleton: the "
                       "identity fields (code, title, term, instructor, Canvas "
                       "connection, institution) are set from arguments; "
@@ -1630,7 +1666,7 @@ def fork_course_for_new_semester(
 # ============================================================
 @mcp.tool(description="Comprehensive readiness audit. Runs audit_canvas_vs_yaml "
                       "plus checks that render.py produces output matching "
-                      "course-info/pages/, that the Canvas course is "
+                      "<course>/pages/, that the Canvas course is "
                       "accessible, and that referenced Canvas assignment ids "
                       "in class.yaml resolve to real assignments. Returns a "
                       "list of findings — each with a severity "
@@ -1693,7 +1729,7 @@ def health_check() -> dict:
                              "message": f"Grading category {name!r} weight={yw} vs. "
                                         f"canvas_assignment_groups[{canvas_name!r}]={cag}."})
 
-    # 5. Is course-info/pages/ in sync with class.yaml? (equivalent to render --check)
+    # 5. Is <course>/pages/ in sync with class.yaml? (equivalent to render --check)
     try:
         result = subprocess.run(
             [sys.executable, str(ROOT / "scripts" / "render.py"), "--check"],
@@ -1701,7 +1737,7 @@ def health_check() -> dict:
         )
         if result.returncode != 0:
             findings.append({"severity": "warn", "area": "pages_out_of_sync",
-                             "message": "course-info/pages/ no longer matches class.yaml. "
+                             "message": "<course>/pages/ no longer matches class.yaml. "
                                         "Run render_pages (and then push_pages when ready)."})
     except Exception as e:
         findings.append({"severity": "warn", "area": "render_check_failed",
@@ -1747,6 +1783,7 @@ def health_check() -> dict:
                       "assignment_ids to limit scope. Pass course_id to "
                       "target a different course than the one in "
                       "class.yaml. Dry-run by default.")
+@_guarded
 def shift_due_dates(
     days: int,
     assignment_ids: list | None = None,
@@ -1827,6 +1864,7 @@ def shift_due_dates(
                       "user, get an explicit 'yes I accept these overruns', "
                       "and then call again with acknowledge_warnings=True. "
                       "Dry-run by default.")
+@_guarded
 def reschedule_to_semester(
     source_start: str,                     # "YYYY-MM-DD"
     target_start: str,                     # "YYYY-MM-DD"
@@ -1998,9 +2036,11 @@ def onboard_after_canvas_import(
                       "mode":  "would run after fork"})
         steps.append({"step": "3_render_pages",
                       "mode":  "would run after map"})
-        steps.append({"step": "4_push_structural_pages",
-                      "mode":  "would push canvas-ml-homepage.html + canvas-syllabus.html "
-                               "(the 15 static pages stay as Canvas-imported — not re-pushed)"})
+        steps.append({"step":  "4_push_structural_pages",
+                      "mode":  "would push the structural pages render.py produces "
+                               "for this course (other pages stay as Canvas imported "
+                               "them and are not re-pushed)",
+                      "files": _structural_pages(_load_yaml())})
         steps.append({"step": "5_health_check",
                       "mode":  "would run at the end"})
         return {
@@ -2032,9 +2072,10 @@ def onboard_after_canvas_import(
         if render_res.returncode != 0:
             return {"mode": "failed at render", "steps": steps}
 
-        # Step 4: push the 2 structural pages only.
+        # Step 4: push only the structural pages (home, syllabus, …) that
+        # render.py produces for THIS course — CS 270 and CS 574 differ.
         push_results = []
-        for fname in ("canvas-ml-homepage.html", "canvas-syllabus.html"):
+        for fname in _structural_pages(_load_yaml()):
             r = subprocess.run(
                 [sys.executable, str(ROOT / "scripts" / "push_to_canvas.py"),
                  "--publish", "--only", fname],
@@ -2047,8 +2088,11 @@ def onboard_after_canvas_import(
         # Step 5: health check.
         hc = globals()["health_check"].fn()
         steps.append({"step": "5_health_check", **hc})
-    except Exception as e:
-        steps.append({"step": "error", "message": str(e)})
+    except (Exception, SystemExit) as e:
+        # map_assignment_ids.fn / health_check.fn skip the wrapper, so a
+        # Canvas failure inside them still arrives here as SystemExit.
+        msg = _exit_message(e) if isinstance(e, SystemExit) else str(e)
+        steps.append({"step": "error", "message": msg})
         return {"mode": "errored", "steps": steps}
 
     return {
@@ -2056,7 +2100,7 @@ def onboard_after_canvas_import(
         "steps":   steps,
         "summary": f"Onboarded {instructor_name} to course_id={course_id} ({term}). "
                    f"class.yaml forked, assignment ids mapped, pages rendered, "
-                   f"home + syllabus pushed to Canvas, health check complete.",
+                   f"structural pages pushed to Canvas, health check complete.",
     }
 
 
@@ -2080,6 +2124,7 @@ import json as _json
                       "set_canvas, set_instructor, etc., after calling this. "
                       "Idempotent: refuses to overwrite an existing class.yaml "
                       "unless overwrite=True.")
+@_guarded
 def create_course_dir(
     dest: str,
     from_example: str = "cs270",
@@ -2142,6 +2187,7 @@ def create_course_dir(
                       "Preserves other variables already in the file. Pass "
                       "course_dir to target a specific course; omit to use "
                       "the server's current $COURSE_DIR.")
+@_guarded
 def set_canvas_token(
     token: str,
     course_dir: str | None = None,
@@ -2179,6 +2225,7 @@ def set_canvas_token(
                       "edit the config file itself (Claude reads it at startup "
                       "and it may contain other servers we shouldn't touch). "
                       "For ChatGPT Desktop (macOS), use chatgpt_desktop_mcp_entry.")
+@_guarded
 def claude_desktop_mcp_entry(
     server_name: str,
     course_dir: str | None = None,
@@ -2228,6 +2275,7 @@ def claude_desktop_mcp_entry(
                       "itself (it may contain other servers we shouldn't touch) "
                       "— paste the snippet by hand. For Claude Desktop, use "
                       "claude_desktop_mcp_entry.")
+@_guarded
 def chatgpt_desktop_mcp_entry(
     server_name: str,
     course_dir: str | None = None,
