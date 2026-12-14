@@ -28,13 +28,20 @@ by pointing at the above command. See README.md.
 """
 from __future__ import annotations
 
+import functools
+import inspect
 import io
+import os
 import subprocess
 import sys
+import threading
 from collections import defaultdict
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any, get_type_hints
+
+import pydantic
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
@@ -155,9 +162,278 @@ def _yaml_write(mutator, confirm: bool, description: str) -> dict:
 
 
 # ------------------------------------------------------------
+# Course registry + per-call `course` parameter
+#
+# Each MCP connector is launched with COURSE_DIR pointing at one
+# course's dir, but every tool also accepts a `course=` argument that
+# names a different course. The decorator below:
+#   1. Looks the name up in the registry under $CANVAS_COURSES_ROOT
+#      (defaults to the parent of the toolkit root — so with the
+#      toolkit at ~/classes/canvas-course-toolkit, it scans ~/classes).
+#   2. Snapshots os.environ, swaps COURSE_DIR, drops cached CANVAS_*
+#      env vars so _common.load_env() re-reads the chosen course's
+#      .env, calls the tool, and restores the snapshot in finally.
+# This is how one MCP process can drive both CS 270 and CS 574.
+# ------------------------------------------------------------
+_COURSE_PARAM_DESC = (
+    "Course to act on: a folder name under CANVAS_COURSES_ROOT (e.g. "
+    "'cs574'), a loose spelling or course code ('CS 574'), a Canvas "
+    "course id, or an absolute path to a course directory. Omit to use "
+    "the server's own COURSE_DIR."
+)
+
+# These are re-read by _common.load_env() from <COURSE_DIR>/.env on each
+# call. They have to be dropped before running a cross-course call,
+# because load_env() uses os.environ.setdefault() for CANVAS_TOKEN —
+# without the drop, the previous course's token would stick.
+_COURSE_ENV_KEYS = ("CANVAS_TOKEN", "CANVAS_HOST", "CANVAS_COURSE")
+
+# RLock so the wrapper can re-enter itself: onboard_after_canvas_import
+# calls map_assignment_ids and health_check from inside its own body,
+# and each of those hits this same wrapper. The re-entry uses the
+# already-set COURSE_DIR (no env swap), so there's no correctness risk;
+# the lock just has to not deadlock on the same thread.
+_COURSE_LOCK = threading.RLock()
+
+
+@dataclass(frozen=True)
+class _CourseInfo:
+    folder_name: str
+    dir: Path
+    canvas_host: str | None
+    canvas_course_id: str | None
+    course_code: str | None
+    course_title: str | None
+    has_token: bool
+
+
+def _courses_root() -> Path:
+    env = os.environ.get("CANVAS_COURSES_ROOT")
+    if env:
+        return Path(env).expanduser().resolve()
+    # Default: the directory ABOVE the toolkit checkout (so with the
+    # toolkit at ~/classes/canvas-course-toolkit, courses live in
+    # ~/classes/<code>/canvas-data/).
+    return ROOT.parent
+
+
+def _course_info_from_dir(folder_name: str, course_dir: Path) -> _CourseInfo:
+    host = course_id = code = title = None
+    class_yaml = course_dir / "class.yaml"
+    if class_yaml.is_file():
+        try:
+            yaml = YAML(typ="safe")
+            doc = yaml.load(class_yaml.read_text(encoding="utf-8")) or {}
+            course = doc.get("course") or {}
+            canvas = course.get("canvas") or {}
+            host = canvas.get("host")
+            cid = canvas.get("course_id")
+            course_id = str(cid) if cid is not None else None
+            code = course.get("code")
+            title = course.get("title")
+        except Exception:
+            pass
+    return _CourseInfo(
+        folder_name=folder_name,
+        dir=course_dir,
+        canvas_host=host,
+        canvas_course_id=course_id,
+        course_code=code,
+        course_title=title,
+        has_token=(course_dir / ".env").is_file(),
+    )
+
+
+def _scan_courses() -> dict[str, _CourseInfo]:
+    """Return {folder_name: CourseInfo} for every course under
+    CANVAS_COURSES_ROOT. A course is a subdir containing either
+    canvas-data/class.yaml or class.yaml."""
+    root = _courses_root()
+    if not root.is_dir():
+        return {}
+    out: dict[str, _CourseInfo] = {}
+    for sub in sorted(root.iterdir()):
+        if not sub.is_dir() or sub.name.startswith("."):
+            continue
+        for rel in (Path("canvas-data") / "class.yaml", Path("class.yaml")):
+            candidate = sub / rel
+            if candidate.is_file():
+                out[sub.name] = _course_info_from_dir(sub.name, candidate.parent.resolve())
+                break
+    return out
+
+
+def _norm(s: str) -> str:
+    return "".join(c for c in s.lower() if not c.isspace())
+
+
+def _resolve_course(course_arg: str) -> _CourseInfo:
+    """Map a user-supplied course name/id/path to a CourseInfo.
+
+    Raises RuntimeError with a helpful message when the name is
+    unknown or ambiguous.
+    """
+    s = str(course_arg).strip()
+    if not s:
+        raise RuntimeError("Empty `course` argument.")
+
+    # Absolute path → must contain a class.yaml.
+    p = Path(s).expanduser()
+    if p.is_absolute():
+        if not p.is_dir():
+            raise RuntimeError(f"Course path does not exist: {p}")
+        resolved = p.resolve()
+        # Prefer a known registry entry (so metadata is populated).
+        for info in _scan_courses().values():
+            if info.dir == resolved:
+                return info
+        if (resolved / "class.yaml").is_file():
+            return _course_info_from_dir(resolved.name, resolved)
+        raise RuntimeError(f"No class.yaml in {resolved}.")
+
+    reg = _scan_courses()
+    if not reg:
+        raise RuntimeError(
+            f"No courses found under {_courses_root()}. Expected one or more "
+            f"<subdir>/canvas-data/class.yaml or <subdir>/class.yaml."
+        )
+
+    # Exact folder-name match wins.
+    if s in reg:
+        return reg[s]
+
+    # Canvas course id match (string).
+    cid_matches = [i for i in reg.values() if i.canvas_course_id == s]
+    if len(cid_matches) == 1:
+        return cid_matches[0]
+    if len(cid_matches) > 1:
+        names = sorted(i.folder_name for i in cid_matches)
+        raise RuntimeError(f"Canvas course id {s!r} matches multiple courses: {names}.")
+
+    # Loose spelling: compare whitespace-stripped lowercase against
+    # folder_name and course_code.
+    norm = _norm(s)
+    loose = [
+        i for i in reg.values()
+        if _norm(i.folder_name) == norm
+        or (i.course_code and _norm(i.course_code) == norm)
+    ]
+    if len(loose) == 1:
+        return loose[0]
+    if len(loose) > 1:
+        names = sorted(i.folder_name for i in loose)
+        raise RuntimeError(f"Course name {course_arg!r} is ambiguous: matches {names}.")
+
+    raise RuntimeError(
+        f"Unknown course {course_arg!r}. Available: {sorted(reg)}. "
+        f"Pass a folder name, course code (e.g. 'CS 574'), Canvas course id, "
+        f"or an absolute path."
+    )
+
+
+def _course_param(fn):
+    """Add a `course: str | None = None` kwarg to a tool.
+
+    When `course` is given, resolve it, swap COURSE_DIR + drop cached
+    CANVAS_* env vars for the body of the call, then restore. When
+    omitted, fall back to the server's own COURSE_DIR (existing
+    single-course connectors keep working); if COURSE_DIR is also
+    unset, error with the list of known courses.
+
+    The wrapper's __signature__ / __annotations__ are built from the
+    original function's type hints resolved via get_type_hints, because
+    server.py uses `from __future__ import annotations` (so the raw
+    annotations are strings) and FastMCP 1.30 builds the tool's JSON
+    schema from inspect.signature.
+    """
+    hints = get_type_hints(fn, include_extras=True)
+    orig_sig = inspect.signature(fn)
+    new_params = []
+    for p in orig_sig.parameters.values():
+        anno = hints.get(p.name, p.annotation)
+        new_params.append(p.replace(annotation=anno))
+    new_params.append(inspect.Parameter(
+        "course",
+        inspect.Parameter.KEYWORD_ONLY,
+        default=None,
+        annotation=Annotated[str | None, pydantic.Field(description=_COURSE_PARAM_DESC)],
+    ))
+    return_anno = hints.get("return", orig_sig.return_annotation)
+    new_sig = orig_sig.replace(parameters=new_params, return_annotation=return_anno)
+
+    @functools.wraps(fn)
+    def wrapper(*args, **kwargs):
+        course_arg = kwargs.pop("course", None)
+        if course_arg is None:
+            if not os.environ.get("COURSE_DIR"):
+                raise RuntimeError(
+                    "No `course` argument and the server has no COURSE_DIR "
+                    "set. Call `list_courses` to see available courses, then "
+                    "pass course=<folder-name>."
+                )
+            return fn(*args, **kwargs)
+
+        info = _resolve_course(course_arg)
+        with _COURSE_LOCK:
+            snapshot = dict(os.environ)
+            try:
+                os.environ["COURSE_DIR"] = str(info.dir)
+                for k in _COURSE_ENV_KEYS:
+                    os.environ.pop(k, None)
+                return fn(*args, **kwargs)
+            finally:
+                os.environ.clear()
+                os.environ.update(snapshot)
+
+    wrapper.__signature__ = new_sig  # type: ignore[attr-defined]
+    wrapper.__annotations__ = {
+        p.name: p.annotation for p in new_params
+        if p.annotation is not inspect.Parameter.empty
+    }
+    if return_anno is not inspect.Parameter.empty:
+        wrapper.__annotations__["return"] = return_anno
+    # Convenience handle for in-process callers (e.g. onboard_after_canvas_import
+    # calling map_assignment_ids from within its own body).
+    wrapper.fn = fn  # type: ignore[attr-defined]
+    return wrapper
+
+
+# ------------------------------------------------------------
 # MCP server
 # ------------------------------------------------------------
 mcp = MCPServer(name="canvas-course-toolkit")
+
+
+# ============================================================
+# TOOL: list_courses
+# ============================================================
+@mcp.tool(description="List every course this server can drive. Scans "
+                      "CANVAS_COURSES_ROOT (default: the parent of the "
+                      "toolkit root) for directories containing "
+                      "canvas-data/class.yaml or class.yaml. Each entry "
+                      "names its folder, directory, course code, course "
+                      "title, Canvas host and course id, whether a "
+                      "CANVAS_TOKEN is on disk, and whether it is the "
+                      "server's default (matches COURSE_DIR). Pass the "
+                      "`folder` or `course_code` value as the `course` "
+                      "argument on any other tool to act on that course.")
+def list_courses() -> list:
+    reg = _scan_courses()
+    default = os.environ.get("COURSE_DIR")
+    default_p = Path(default).expanduser().resolve() if default else None
+    return [
+        {
+            "folder":           info.folder_name,
+            "directory":        str(info.dir),
+            "course_code":      info.course_code,
+            "course_title":     info.course_title,
+            "canvas_host":      info.canvas_host,
+            "canvas_course_id": info.canvas_course_id,
+            "has_token":        info.has_token,
+            "is_default":       default_p is not None and info.dir == default_p,
+        }
+        for name, info in sorted(reg.items())
+    ]
 
 
 # ============================================================
@@ -169,6 +445,7 @@ mcp = MCPServer(name="canvas-course-toolkit")
                       "Discord invite, assignment-id mappings, and institutional "
                       "boilerplate. Read this first in any conversation that will "
                       "modify the course or render pages.")
+@_course_param
 def read_class_yaml() -> dict:
     cfg = _load_yaml()
     # Convert ruamel's CommentedMap to plain dict for JSON serialisation.
@@ -182,10 +459,13 @@ def read_class_yaml() -> dict:
 @mcp.tool(description="Regenerate course-info/pages/ from class.yaml + templates + "
                       "pages-src. Returns the list of files produced and their sizes. "
                       "Does not touch Canvas. Safe to run anytime; idempotent.")
+@_course_param
 def render_pages(only: str | None = None) -> dict:
     cmd = [sys.executable, str(ROOT / "scripts" / "render.py")]
     if only:
         cmd += ["--only", only]
+    # subprocess inherits os.environ, which the _course_param wrapper has
+    # already pointed at the chosen course's COURSE_DIR.
     result = subprocess.run(cmd, capture_output=True, text=True, cwd=ROOT)
     return {
         "exit_code": result.returncode,
@@ -204,6 +484,7 @@ def render_pages(only: str | None = None) -> dict:
                       "`publish=True` publishes each page after upload; otherwise "
                       "leaves each page's publish state as-is. `only` limits to one "
                       "filename (e.g. canvas-ml-homepage.html).")
+@_course_param
 def push_pages(
     confirm: bool = False,
     publish: bool = False,
@@ -237,6 +518,7 @@ def push_pages(
                       "tool looks up its slug via class.yaml's "
                       "pages.canvas_slugs. Dry-run by default; confirm=True "
                       "applies.")
+@_course_param
 def set_course_home(filename: str, confirm: bool = False) -> dict:
     _ensure_env()
     cfg = _load_yaml()
@@ -313,6 +595,7 @@ def set_course_home(filename: str, confirm: bool = False) -> dict:
                       "assignment-group name, points possible, due date, and "
                       "publish state. Use this to look up ids for other tools "
                       "or to verify what's on Canvas vs. class.yaml.")
+@_course_param
 def list_assignments(unpublished_only: bool = False) -> list:
     _ensure_env()
     cid = _course_id()
@@ -340,6 +623,7 @@ def list_assignments(unpublished_only: bool = False) -> list:
                       "assignment count, and total points possible. Useful "
                       "for auditing that class.yaml's grading breakdown "
                       "matches what Canvas has.")
+@_course_param
 def list_assignment_groups() -> list:
     _ensure_env()
     cid = _course_id()
@@ -365,6 +649,7 @@ def list_assignment_groups() -> list:
                       "Returns the HTML as stored on Canvas RIGHT NOW — which "
                       "may differ from what's in course-info/pages/ if someone "
                       "edited the page in Canvas's Rich Content Editor.")
+@_course_param
 def fetch_page(slug: str) -> dict:
     _ensure_env()
     cid = _course_id()
@@ -386,6 +671,7 @@ def fetch_page(slug: str) -> dict:
                       "detail (PII — keep local, do not paste into untrusted "
                       "chats). Thresholds are percentages below which a student "
                       "is flagged on that dimension.")
+@_course_param
 def at_risk_report(
     overall_threshold: float = 70.0,
     lab_threshold: float = 70.0,
@@ -562,6 +848,7 @@ def at_risk_report(
                       "Run this after cloning the toolkit into a new course or "
                       "at the start of a new semester when assignment ids have "
                       "changed.")
+@_course_param
 def map_assignment_ids(confirm: bool = False) -> dict:
     _ensure_env()
     cfg = _load_yaml()
@@ -640,6 +927,7 @@ def map_assignment_ids(confirm: bool = False) -> dict:
                       "meeting note in class.yaml. Any argument left unset "
                       "is not changed. Returns a diff and writes only when "
                       "confirm=True.")
+@_course_param
 def set_instructor(
     name: str | None = None,
     email: str | None = None,
@@ -664,6 +952,7 @@ def set_instructor(
                       "(e.g. 'CS 270'), title, term (e.g. 'Winter 2027'), "
                       "or tagline (the subtitle shown under the home-page "
                       "banner). Any argument left unset is not changed.")
+@_course_param
 def set_course(
     code: str | None = None,
     title: str | None = None,
@@ -690,6 +979,7 @@ def set_course(
                       "numeric id in the URL). Use this when forking the "
                       "course for a new semester — the course_id changes each "
                       "term because Canvas creates a fresh shell.")
+@_course_param
 def set_canvas(
     host: str | None = None,
     course_id: int | None = None,
@@ -723,6 +1013,7 @@ def set_canvas(
                       "aligned; after this, run "
                       "set_canvas_assignment_group_weights to push the new "
                       "weights to Canvas, then render + push the pages.")
+@_course_param
 def set_grading_breakdown(categories: list[dict], confirm: bool = False) -> dict:
     total = sum((c.get("weight") or 0) for c in categories)
     if total != 100:
@@ -760,6 +1051,7 @@ def set_grading_breakdown(categories: list[dict], confirm: bool = False) -> dict
                       "reported as 'missing_on_canvas' and skipped; Canvas "
                       "groups not in yaml are reported as 'extra_on_canvas' "
                       "but never deleted. Run after set_grading_breakdown.")
+@_course_param
 def set_canvas_assignment_group_weights(confirm: bool = False) -> dict:
     _ensure_env()
     cfg = _load_yaml()
@@ -847,6 +1139,7 @@ def _canvas_slug(title: str) -> str:
                       "writes class.yaml. Typical first-run flow: "
                       "set_canvas → set_instructor → import_from_canvas → "
                       "render_pages → push_pages.")
+@_course_param
 def import_from_canvas(confirm: bool = False, overwrite: bool = False) -> dict:
     _ensure_env()
     cfg = _load_yaml()
@@ -957,6 +1250,7 @@ def import_from_canvas(confirm: bool = False, overwrite: bool = False) -> dict:
                       "insert at a specific 0-based `position`. `github_url` "
                       "and `colab_url` are shown as the lab's primary and "
                       "secondary links on the home page.")
+@_course_param
 def add_lab(
     name: str,
     github_url: str,
@@ -985,6 +1279,7 @@ def add_lab(
 # ============================================================
 @mcp.tool(description="Remove a lab from class.yaml's labs.items by name "
                       "(exact match).")
+@_course_param
 def remove_lab(name: str, confirm: bool = False) -> dict:
     def mutate(doc):
         items = doc["labs"]["items"]
@@ -1004,6 +1299,7 @@ def remove_lab(name: str, confirm: bool = False) -> dict:
                       "map. Pass `symbolic_name` (e.g. 'ai_policy_exam') and "
                       "the Canvas numeric id. For bulk mapping at the start "
                       "of a new semester, use map_assignment_ids instead.")
+@_course_param
 def set_canvas_assignment_id(
     symbolic_name: str,
     canvas_id: int,
@@ -1031,6 +1327,7 @@ def set_canvas_assignment_id(
                       "add questions — use Canvas's UI or call this plus the "
                       "Canvas Quizzes API separately. DESTRUCTIVE: creates a "
                       "Canvas assignment. Dry-run by default.")
+@_course_param
 def create_in_class_quiz(
     title: str,
     date: str,                           # YYYY-MM-DD, the class day
@@ -1107,6 +1404,7 @@ def create_in_class_quiz(
                       "resolve, or Canvas assignments not referenced. Pure "
                       "read; writes nothing. Run before and after any "
                       "change to catch surprises.")
+@_course_param
 def audit_canvas_vs_yaml() -> dict:
     _ensure_env()
     cfg = _load_yaml()
@@ -1180,6 +1478,7 @@ def audit_canvas_vs_yaml() -> dict:
                       "filled in with subsequent set_*/add_* tool calls. "
                       "DESTRUCTIVE — refuses if class.yaml already exists and "
                       "contains a non-stub course unless force=True.")
+@_course_param
 def start_new_course(
     code: str,
     title: str,
@@ -1270,6 +1569,7 @@ def start_new_course(
                       "After the swap, call map_assignment_ids(confirm=True) "
                       "to resolve Canvas's new per-semester assignment ids. "
                       "Dry-run by default.")
+@_course_param
 def fork_course_for_new_semester(
     term: str,
     canvas_course_id: int,
@@ -1336,6 +1636,7 @@ def fork_course_for_new_semester(
                       "list of findings — each with a severity "
                       "('info'/'warn'/'error') and what to do about it. "
                       "Pure read, no writes.")
+@_course_param
 def health_check() -> dict:
     _ensure_env()
     cfg = _load_yaml()
@@ -1644,6 +1945,7 @@ def reschedule_to_semester(
                       "only — Canvas already placed the static pages via import) "
                       "→ health_check. Dry-run by default. Set confirm=True to "
                       "execute end-to-end.")
+@_course_param
 def onboard_after_canvas_import(
     course_id: int,
     instructor_name: str,
@@ -2057,6 +2359,7 @@ def _planner_inbox(cid: str) -> dict:
                       "notes to delete) the planner hasn't picked up yet. "
                       "Unpublished edits in the planner are not visible here. "
                       "Optional start_date/end_date (YYYY-MM-DD) filter. Read-only.")
+@_course_param
 def planner_read_schedule(start_date: str | None = None, end_date: str | None = None) -> dict:
     _ensure_env()
     cid = _course_id()
@@ -2131,6 +2434,7 @@ def planner_read_schedule(start_date: str | None = None, end_date: str | None = 
                       "planner-inbox.json to Canvas Files; the planner removes "
                       "each note from it once placed (and deletes the file when "
                       "empty). Dry-run by default.")
+@_course_param
 def planner_add_notes(notes: list[dict], confirm: bool = False) -> dict:
     import re
     import uuid
@@ -2198,6 +2502,7 @@ def planner_add_notes(notes: list[dict], confirm: bool = False) -> dict:
                       "notes can be deleted, never assignments. The planner skips "
                       "a note the instructor edited after the last Publish. "
                       "Dry-run by default.")
+@_course_param
 def planner_delete_notes(note_ids: list[str], confirm: bool = False) -> dict:
     import uuid
     _ensure_env()
@@ -2256,6 +2561,7 @@ def planner_delete_notes(note_ids: list[str], confirm: bool = False) -> dict:
                       "planner_read_schedule's pending_notes or planner_add_notes) "
                       "before the planner picks them up. Notes already placed "
                       "must be deleted in the planner itself. Dry-run by default.")
+@_course_param
 def planner_remove_pending_notes(ids: list[str], confirm: bool = False) -> dict:
     _ensure_env()
     cid = _course_id()

@@ -14,3 +14,6 @@
 mcp[cli]>=1.30,<2
 ruamel.yaml>=0.18,<1
 jinja2>=3.1,<4
+
+# Test deps (run: python3 -m pytest canvas_mcp/tests/).
+pytest>=8,<10
