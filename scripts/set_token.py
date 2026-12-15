@@ -32,6 +32,10 @@ from _common import (add_course_arg, set_course_dir, class_yaml_path,
 
 DEFAULT_HOST = "byu.instructure.com"
 
+# Terminals can wrap pasted text in these ("bracketed paste"). getpass
+# hides what it reads, so nobody would see that they came along.
+PASTE_MARKERS = ("\x1b[200~", "\x1b[201~")
+
 
 def read_token():
     # getpass falls back to echoing when there is no terminal; refuse instead.
@@ -41,7 +45,12 @@ def read_token():
             token = getpass.getpass("Paste your Canvas token (it won't show), then press Return: ")
         except getpass.GetPassWarning:
             sys.exit("Can't hide the token here. Run this in a Terminal window.")
+    for marker in PASTE_MARKERS:
+        token = token.replace(marker, "")
     token = token.strip()
+    if not token.isprintable():
+        sys.exit("Hidden characters came along with that token. Nothing was written. "
+                 "Copy it from Canvas and paste it again.")
     if not token or token == "paste_your_token_here" or any(c.isspace() for c in token):
         sys.exit("That doesn't look like a token. Nothing was written.")
     return token
@@ -92,9 +101,13 @@ def main(argv=None):
         try:
             print(f"Canvas accepted the token for: {whoami(host, token)}")
         except urllib.error.HTTPError as e:
-            if e.code in (401, 403):
+            if e.code in (400, 401, 403):
                 sys.exit(f"Canvas rejected that token ({e.code}). Nothing was written.")
-            print(f"Couldn't check the token (Canvas said {e.code}); saving it anyway.")
+            sys.exit(f"Canvas couldn't check the token (it answered {e.code}). "
+                     f"Nothing was written. Check the address {host}, or try again later.")
+        except ValueError:      # a 200 that isn't Canvas's JSON, e.g. a web page
+            sys.exit(f"{host} didn't answer like Canvas. Nothing was written. "
+                     f"Check the Canvas address.")
         except OSError as e:
             print(f"Couldn't reach {host} to check the token ({e}); saving it anyway.")
 
