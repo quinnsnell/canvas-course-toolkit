@@ -14,7 +14,7 @@ no spaces): `cs270/`, `cs345/`, etc.
 ```
 course-info.examples/
 └── cs270/
-    ├── class.yaml       ← scrubbed snapshot; Discord URL, email, course_id are placeholders
+    ├── class.yaml       ← scrubbed snapshot; name, email, Discord and TA-sheet links, course_id are placeholders
     └── pages-src/       ← Canvas page HTML (already public on Canvas)
 ```
 
@@ -28,9 +28,13 @@ live course data to live:
 ```sh
 cp -r course-info.examples/cs270/ ~/classes/cs270/canvas-data/
 # edit ~/classes/cs270/canvas-data/class.yaml and fill in REPLACE_ME values
-# add ~/classes/cs270/canvas-data/.env with your Canvas token
-python3 scripts/push_to_canvas.py --course ~/classes/cs270/canvas-data
+python3 scripts/set_token.py --course ~/classes/cs270/canvas-data   # asks for your Canvas token
+python3 scripts/render.py --course ~/classes/cs270/canvas-data
+python3 scripts/push_to_canvas.py --course ~/classes/cs270/canvas-data --dry-run
 ```
+
+Taking over the course from someone else? Follow
+[`docs/TAKING-OVER-A-COURSE.md`](../docs/TAKING-OVER-A-COURSE.md).
 
 ### As a fallback for empty pages-src/
 
@@ -50,6 +54,9 @@ adopters to inherit:
 python3 scripts/sync_example.py --course ~/classes/cs270/canvas-data
 ```
 
-This scrubs sensitive fields from `class.yaml` (Discord invite URL,
-instructor email, numeric Canvas ids → placeholders / zeros) and
-copies the pages-src/ verbatim. Review the git diff before committing.
+This scrubs `class.yaml` (Discord and TA-sheet links, instructor name and
+email, class time, numeric Canvas ids) and copies pages-src/ with Discord
+links, Google Sheets links and the course id swapped for tokens
+(`{{DISCORD_INVITE_URL}}`, `{{TA_HOURS_URL}}`, `{{COURSE_ID}}`) that
+`render.py` fills in from each course's `class.yaml`. Review the git diff
+before committing.

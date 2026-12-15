@@ -22,6 +22,10 @@ course:
     name: "BYU"
     boilerplate: "byu"            # pulls templates/boilerplate/byu.yaml
   term: "Fall 2026"
+  # When the class meets, 24-hour "HH:MM-HH:MM" (e.g. "09:30-10:45").
+  # Sets the open/close window for in-class quizzes. Ask; don't guess.
+  class_time: ""
+  class_tz: "America/Denver"
   tagline: "Learn how machines learn from data — the philosophy, the models, and the practice."
   description: |
     This course introduces the philosophy, utility, and models of machine learning so that you come away understanding its basic concepts and its real issues. You will work with current machine learning tools on real data and finish the semester prepared to apply machine learning approaches to actual problems.
@@ -30,8 +34,9 @@ course:
   canvas:
     host: "byu.instructure.com"
     course_id: 0  # TODO: set to this course Canvas id
+
 instructor:
-  name: "Quinn Snell"
+  name: "REPLACE_ME"
   email: "REPLACE_ME@example.edu"
   meeting_note: "Email to arrange a time to meet."
 
@@ -198,6 +203,7 @@ canvas_assignment_ids:
   final:                  0
   lab_late_days:          0
   zybook_late_days:       0
+
 # Institutional policy blocks. Empty means "inherit everything
 # from course.institution.boilerplate (= byu here)". To override
 # a specific block for this course, add it here with the same

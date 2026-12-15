@@ -43,7 +43,11 @@ try:
 except ModuleNotFoundError:  # pragma: no cover
     from mcp.server.fastmcp import FastMCP as MCPServer         # mcp 1.x
 
-from _common import load_env, api, paginate, active_student_ids, get_course_dir, set_course_dir  # noqa: E402
+from _common import (  # noqa: E402
+    load_env, api, paginate, active_student_ids, get_course_dir, set_course_dir,
+    scan_yaml_placeholders, scan_page_placeholders, scan_text_placeholders,
+    parse_class_time, resolve_class_time, CLASS_TIME_HELP, write_token,
+)
 
 from ruamel.yaml import YAML  # noqa: E402
 
@@ -114,6 +118,15 @@ def _structural_pages(cfg) -> list[str]:
     class.yaml if set, else render.py's default (the CS 270 layout)."""
     import render  # scripts/ is on sys.path
     return list(render._effective_structural(cfg).values())
+
+
+def _instructor_link_pages(cfg) -> list[str]:
+    """Static pages holding the instructor's own links, limited to ones
+    push_to_canvas.py knows how to push."""
+    import push_to_canvas
+    import render
+    _, pages_map = push_to_canvas.files_to_push()
+    return [f for f in render.instructor_link_pages(cfg) if f in pages_map]
 
 
 def _parse_iso(s: str | None) -> datetime | None:
@@ -362,6 +375,19 @@ def _call_scoped(fn, args, kwargs, info: _CourseInfo | None):
             os.environ.update(snapshot)
 
 
+def _select_course_by_id(course_id) -> None:
+    """For the date tools, which take `course_id` instead of `course`:
+    when the server has no COURSE_DIR, use the course directory with that
+    Canvas id, so its token is found. _call_scoped restores the env."""
+    if os.environ.get("COURSE_DIR"):
+        return
+    if course_id is None:
+        raise RuntimeError("Pass course_id (the Canvas course id; list_courses shows it).")
+    os.environ["COURSE_DIR"] = str(_resolve_course(str(course_id)).dir)
+    for k in _COURSE_ENV_KEYS:
+        os.environ.pop(k, None)
+
+
 def _with_signature(wrapper, fn, extra_params=()):
     """Give `wrapper` the signature of `fn` (plus `extra_params`) with
     real types. server.py uses `from __future__ import annotations`, so
@@ -519,13 +545,28 @@ def render_pages(only: str | None = None) -> dict:
                       "would change. Set confirm=True to actually push. "
                       "`publish=True` publishes each page after upload; otherwise "
                       "leaves each page's publish state as-is. `only` limits to one "
-                      "filename (e.g. canvas-ml-homepage.html).")
+                      "filename (e.g. canvas-ml-homepage.html). REFUSES to push, "
+                      "even with confirm=True, while any of those pages contains "
+                      "REPLACE_ME or a link to course/assignment 0; there is no "
+                      "override. Fill in class.yaml and render_pages first.")
 @_course_param
 def push_pages(
     confirm: bool = False,
     publish: bool = False,
     only: str | None = None,
 ) -> dict:
+    import push_to_canvas  # scripts/ is on sys.path
+    files, _ = push_to_canvas.files_to_push(only)
+    hits = scan_page_placeholders(_pages_out(), files)
+    if hits:
+        return {
+            "confirmed":    confirm,
+            "mode":         "BLOCKED — nothing was pushed",
+            "message":      "Students would see these placeholders. Ask the instructor "
+                            "for the real values, set them in class.yaml, run "
+                            "render_pages, then push again.",
+            "placeholders": hits,
+        }
     cmd = [sys.executable, str(ROOT / "scripts" / "push_to_canvas.py")]
     if not confirm:
         cmd.append("--dry-run")
@@ -575,6 +616,14 @@ def set_course_home(filename: str, confirm: bool = False) -> dict:
 
     # Read current state so the dry-run preview is honest.
     page_info, _ = api("GET", f"/courses/{cid}/pages/{slug}")
+    hits = scan_text_placeholders(page_info.get("body"), filename)
+    if hits:
+        return {
+            "mode":         "BLOCKED — nothing was changed",
+            "message":      "The page on Canvas still has placeholders students would "
+                            "see. Fix class.yaml, render_pages and push_pages first.",
+            "placeholders": hits,
+        }
     course_info, _ = api("GET", f"/courses/{cid}?include[]=default_view")
     before = {
         "page_published":  page_info.get("published"),
@@ -981,25 +1030,52 @@ def set_instructor(
     return _yaml_write(mutate, confirm, "update instructor fields")
 
 
+def _class_time_error(class_time: str | None, class_tz: str | None) -> str | None:
+    """Message if either value is malformed, else None. None/"" are fine."""
+    from zoneinfo import ZoneInfo
+    try:
+        if class_time:
+            parse_class_time(class_time)
+    except ValueError as e:
+        return f"Bad class_time: {e}"
+    try:
+        if class_tz:
+            ZoneInfo(class_tz)
+    except Exception:
+        return f"Unknown class_tz {class_tz!r}; use a name like 'America/Denver'."
+    return None
+
+
 # ============================================================
 # TOOL: set_course
 # ============================================================
 @mcp.tool(description="Update basic course metadata in class.yaml: code "
                       "(e.g. 'CS 270'), title, term (e.g. 'Winter 2027'), "
-                      "or tagline (the subtitle shown under the home-page "
-                      "banner). Any argument left unset is not changed.")
+                      "tagline (the subtitle shown under the home-page "
+                      "banner), class_time (when the class meets, 24-hour "
+                      "'HH:MM-HH:MM'; used for in-class quiz windows) or "
+                      "class_tz (e.g. 'America/Denver'). Ask the instructor "
+                      "for the class time; never guess it. Any argument left "
+                      "unset is not changed.")
 @_course_param
 def set_course(
     code: str | None = None,
     title: str | None = None,
     term: str | None = None,
     tagline: str | None = None,
+    class_time: str | None = None,
+    class_tz: str | None = None,
     confirm: bool = False,
 ) -> dict:
+    error = _class_time_error(class_time, class_tz)
+    if error:
+        return {"error": error}
+
     def mutate(doc):
         changes = []
         c = doc["course"]
-        for k, v in [("code", code), ("title", title), ("term", term), ("tagline", tagline)]:
+        for k, v in [("code", code), ("title", title), ("term", term), ("tagline", tagline),
+                     ("class_time", class_time), ("class_tz", class_tz)]:
             if v is not None and c.get(k) != v:
                 changes.append({"path": f"course.{k}", "old": c.get(k), "new": v})
                 c[k] = v
@@ -1359,7 +1435,10 @@ def set_canvas_assignment_id(
                       "course: unlimited attempts, keep highest, no shuffle, "
                       "show correct answers, published immediately, assigned "
                       "to the 'Quiz' assignment group. The unlock/lock window "
-                      "is the class period on `date` in `class_tz`. Does NOT "
+                      "is the class period on `date`: `class_time` ('HH:MM-"
+                      "HH:MM', 24-hour) if given, else course.class_time from "
+                      "class.yaml. If neither is set this returns an error: ask "
+                      "the instructor for their class time, never guess. Does NOT "
                       "add questions — use Canvas's UI or call this plus the "
                       "Canvas Quizzes API separately. DESTRUCTIVE: creates a "
                       "Canvas assignment. Dry-run by default.")
@@ -1368,20 +1447,23 @@ def create_in_class_quiz(
     title: str,
     date: str,                           # YYYY-MM-DD, the class day
     password: str,
-    class_time: str = "12:30-15:30",     # HH:MM-HH:MM
-    class_tz: str = "America/Denver",
+    class_time: str | None = None,       # HH:MM-HH:MM; default course.class_time
+    class_tz: str | None = None,         # default course.class_tz, else America/Denver
     group_name: str = "Quiz",
     confirm: bool = False,
 ) -> dict:
     from zoneinfo import ZoneInfo
     _ensure_env()
-    cid = _course_id()
+    cfg = _load_yaml()
+    cid = str(cfg["course"]["canvas"]["course_id"])
+
+    class_time, class_tz = resolve_class_time(cfg, class_time, class_tz)
+    if not class_time:
+        return {"error": f"This course has no class time set. {CLASS_TIME_HELP}"}
 
     try:
         d = datetime.strptime(date, "%Y-%m-%d").date()
-        start_str, end_str = class_time.split("-")
-        start = datetime.strptime(start_str.strip(), "%H:%M").time()
-        end   = datetime.strptime(end_str.strip(),   "%H:%M").time()
+        start, end = parse_class_time(class_time)
         tz = ZoneInfo(class_tz)
         unlock = datetime.combine(d, start, tzinfo=tz).astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
         lock   = datetime.combine(d, end,   tzinfo=tz).astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -1415,6 +1497,7 @@ def create_in_class_quiz(
     proposed = {
         "course_id": cid,
         "group":     {"id": qg["id"], "name": qg["name"]},
+        "class_period": f"{date} {class_time} {class_tz}",
         "quiz":      body["quiz"],
     }
     if not confirm:
@@ -1579,6 +1662,7 @@ def start_new_course(
             "mode":     "dry-run (set confirm=True to overwrite class.yaml)",
             "proposed": proposed,
             "next_steps": [
+                "set_course(class_time=...)          — ask the instructor when the class meets (in-class quizzes need it)",
                 "set_grading_breakdown              — define category weights (also mirrors to canvas_assignment_groups)",
                 "set_canvas_assignment_group_weights — push those weights to Canvas",
                 "add_lab                             — add each lab",
@@ -1668,7 +1752,9 @@ def fork_course_for_new_semester(
                       "plus checks that render.py produces output matching "
                       "<course>/pages/, that the Canvas course is "
                       "accessible, and that referenced Canvas assignment ids "
-                      "in class.yaml resolve to real assignments. Returns a "
+                      "in class.yaml resolve to real assignments. Any unfilled "
+                      "placeholder (REPLACE_ME, course id 0, assignment id 0) in "
+                      "class.yaml or the rendered pages is an error. Returns a "
                       "list of findings — each with a severity "
                       "('info'/'warn'/'error') and what to do about it. "
                       "Pure read, no writes.")
@@ -1678,6 +1764,19 @@ def health_check() -> dict:
     cfg = _load_yaml()
     cid = str(cfg["course"]["canvas"]["course_id"])
     findings = []
+
+    # 0. Local checks first, so they are reported even if Canvas is unreachable.
+    for h in scan_yaml_placeholders(cfg):
+        findings.append({"severity": "error", "area": "placeholder",
+                         "message": f"class.yaml {h['path']} is {h['text']!r}. {h['fix']}"})
+    for h in scan_page_placeholders(_pages_out()):
+        findings.append({"severity": "error", "area": "placeholder",
+                         "message": f"pages/{h['file']} line {h['line']} contains {h['text']!r}. "
+                                    f"Fix class.yaml, then render_pages."})
+    if not resolve_class_time(cfg)[0]:
+        findings.append({"severity": "warn", "area": "class_time",
+                         "message": f"course.class_time is not set, so in-class quizzes can't "
+                                    f"be scheduled. {CLASS_TIME_HELP}"})
 
     # 1. Can we reach the course?
     try:
@@ -1709,7 +1808,7 @@ def health_check() -> dict:
     # 3. Each symbolic assignment id must resolve on Canvas.
     live_assn_ids = {a["id"] for g in live_groups for a in g.get("assignments", [])}
     for sym, aid in (cfg.get("canvas_assignment_ids") or {}).items():
-        if aid not in live_assn_ids:
+        if aid and aid not in live_assn_ids:      # 0 / blank already reported above
             findings.append({"severity": "error", "area": "stale_assignment_id",
                              "message": f"canvas_assignment_ids[{sym!r}] = {aid}, but Canvas has no "
                                         f"assignment with that id. Run map_assignment_ids."})
@@ -1791,6 +1890,7 @@ def shift_due_dates(
     confirm: bool = False,
 ) -> dict:
     from datetime import timedelta
+    _select_course_by_id(course_id)
     _ensure_env()
     cid = str(course_id) if course_id is not None else _course_id()
     delta = timedelta(days=days)
@@ -1875,6 +1975,7 @@ def reschedule_to_semester(
     acknowledge_warnings: bool = False,
 ) -> dict:
     from datetime import date, timedelta
+    _select_course_by_id(course_id)
     _ensure_env()
     cid = str(course_id) if course_id is not None else _course_id()
 
@@ -1979,10 +2080,16 @@ def reschedule_to_semester(
 @mcp.tool(description="One-shot onboarding for a new instructor who has just "
                       "imported the course via Canvas's native Export / Import. "
                       "Chains: fork_course_for_new_semester → map_assignment_ids "
-                      "(auto) → render_pages → push_pages (yaml-rendered pages "
-                      "only — Canvas already placed the static pages via import) "
-                      "→ health_check. Dry-run by default. Set confirm=True to "
-                      "execute end-to-end.")
+                      "(auto) → render_pages → placeholder check → push_pages "
+                      "(yaml-rendered pages, plus static pages that carry the "
+                      "previous instructor's Discord / TA-hours links; Canvas "
+                      "already placed the rest via import) → health_check. STOPS before the "
+                      "push if anything is still a placeholder, and returns what "
+                      "to fill in; after filling it in, call this again. Before "
+                      "calling, ask the instructor for their own Discord invite, "
+                      "TA-hours sheet link, and class_time ('HH:MM-HH:MM', "
+                      "24-hour); never guess these. Dry-run by default. Set "
+                      "confirm=True to execute end-to-end.")
 @_course_param
 def onboard_after_canvas_import(
     course_id: int,
@@ -1991,11 +2098,16 @@ def onboard_after_canvas_import(
     term: str,
     discord_invite_url: str | None = None,
     discord_ta_hours_url: str | None = None,
+    class_time: str | None = None,
+    class_tz: str | None = None,
     confirm: bool = False,
 ) -> dict:
+    error = _class_time_error(class_time, class_tz)
+    if error:
+        return {"mode": "error", "message": error}
     steps = []
 
-    # Step 1: fork — term, course_id, instructor, optional Discord.
+    # Step 1: fork — term, course_id, instructor, optional Discord + class time.
     def mutate(doc):
         changes = []
         c = doc["course"]
@@ -2006,6 +2118,10 @@ def onboard_after_canvas_import(
             changes.append({"path": "course.canvas.course_id",
                             "old": c["canvas"].get("course_id"), "new": course_id})
             c["canvas"]["course_id"] = course_id
+        for k, v in (("class_time", class_time), ("class_tz", class_tz)):
+            if v is not None and c.get(k) != v:
+                changes.append({"path": f"course.{k}", "old": c.get(k), "new": v})
+                c[k] = v
         if doc["instructor"].get("name") != instructor_name:
             changes.append({"path": "instructor.name",
                             "old": doc["instructor"].get("name"), "new": instructor_name})
@@ -2030,21 +2146,40 @@ def onboard_after_canvas_import(
     fork_result = _yaml_write(mutate, confirm, f"fork to course_id={course_id}, term={term!r}")
     steps.append({"step": "1_fork_class_yaml", **fork_result})
 
+    # class.yaml as it stands after step 1 (in the dry-run, as it would stand).
+    after_fork = _load_yaml()
+    mutate(after_fork)
+    ask = []
+    if not resolve_class_time(after_fork)[0]:
+        ask.append(f"Class time is not set; in-class quizzes need it. {CLASS_TIME_HELP}")
+
     if not confirm:
         # Preview the rest without executing.
+        unfilled = scan_yaml_placeholders(after_fork)
+        is_id = lambda h: h["path"].startswith("canvas_assignment_ids.")
+        to_fill = [h for h in unfilled if not is_id(h)]
         steps.append({"step": "2_map_assignment_ids",
                       "mode":  "would run after fork"})
         steps.append({"step": "3_render_pages",
                       "mode":  "would run after map"})
+        steps.append({"step": "placeholder_check",
+                      "mode": ("would STOP here, before the push, until must_fill_in is fixed"
+                               if to_fill else "would run on class.yaml and the rendered pages"),
+                      "must_fill_in": to_fill,
+                      "ids_step_2_must_find": [h["path"] for h in unfilled if is_id(h)]})
         steps.append({"step":  "4_push_structural_pages",
                       "mode":  "would push the structural pages render.py produces "
                                "for this course (other pages stay as Canvas imported "
                                "them and are not re-pushed)",
-                      "files": _structural_pages(_load_yaml())})
+                      "files": _structural_pages(after_fork),
+                      "also_pushed": _instructor_link_pages(after_fork),
+                      "why_also": "these carry the previous instructor's Discord / "
+                                  "TA-hours links in the imported copy"})
         steps.append({"step": "5_health_check",
                       "mode":  "would run at the end"})
         return {
             "mode": "dry-run (set confirm=True to execute all 5 steps)",
+            "ask_instructor": ask,
             "steps": steps,
         }
 
@@ -2072,10 +2207,28 @@ def onboard_after_canvas_import(
         if render_res.returncode != 0:
             return {"mode": "failed at render", "steps": steps}
 
-        # Step 4: push only the structural pages (home, syllabus, …) that
-        # render.py produces for THIS course — CS 270 and CS 574 differ.
+        # Placeholder check: never push a page students would see broken.
+        cfg = _load_yaml()
+        to_push = _structural_pages(cfg) + _instructor_link_pages(cfg)
+        hits = scan_yaml_placeholders(cfg) + scan_page_placeholders(_pages_out(), to_push)
+        steps.append({"step": "placeholder_check", "must_fill_in": hits})
+        if hits:
+            return {
+                "mode":    "STOPPED before the push — placeholders remain",
+                "message": "Nothing was pushed to Canvas. Ask the instructor for the "
+                           "values in must_fill_in (never invent them), then call this "
+                           "tool again. discord_invite_url, discord_ta_hours_url and "
+                           "class_time can be passed here directly.",
+                "must_fill_in":   hits,
+                "ask_instructor": ask,
+                "steps":          steps,
+            }
+
+        # Step 4: push the structural pages (home, syllabus, …) render.py
+        # produces for THIS course — CS 270 and CS 574 differ — plus static
+        # pages whose imported copy has the previous instructor's links.
         push_results = []
-        for fname in _structural_pages(_load_yaml()):
+        for fname in to_push:
             r = subprocess.run(
                 [sys.executable, str(ROOT / "scripts" / "push_to_canvas.py"),
                  "--publish", "--only", fname],
@@ -2097,6 +2250,7 @@ def onboard_after_canvas_import(
 
     return {
         "mode":    "done",
+        "ask_instructor": ask,
         "steps":   steps,
         "summary": f"Onboarded {instructor_name} to course_id={course_id} ({term}). "
                    f"class.yaml forked, assignment ids mapped, pages rendered, "
@@ -2114,6 +2268,7 @@ import os as _os
 import shutil as _shutil
 import stat as _stat
 import json as _json
+import shlex as _shlex
 
 
 @mcp.tool(description="Create a new course directory from a scrubbed example in "
@@ -2173,16 +2328,26 @@ def create_course_dir(
         "copied":      copied,
         "env_created": not env_path.read_text().startswith("CANVAS_TOKEN=paste_your_token_here\n") is False,
         "next_steps": [
-            f"Call set_canvas_token(token=..., course_dir={str(dest_p)!r})",
-            "Call set_canvas(course_id=..., host=...) once $COURSE_DIR points at this dir",
-            "Call set_instructor(name=..., email=...)",
-            "Replace REPLACE_ME values in Discord / TA hours / etc. via further set_* tools",
-            f"Add a Claude Desktop MCP entry: use claude_desktop_mcp_entry(server_name=..., course_dir={str(dest_p)!r})",
+            f"Have the instructor run this in Terminal to save their Canvas token. Do NOT "
+            f"ask for the token in chat: python3 {_shlex.quote(str(ROOT / 'scripts' / 'set_token.py'))} "
+            f"--course {_shlex.quote(str(dest_p))}",
+            "Ask the instructor for their class time, their own Discord invite and their TA-hours sheet link",
+            f"Course imported from a previous instructor: onboard_after_canvas_import(course={str(dest_p)!r}, ...), dry-run first",
+            f"Otherwise: set_canvas, set_instructor and set_course(class_time=...), each with course={str(dest_p)!r}",
+            "health_check must show no errors before anything is pushed; it lists every REPLACE_ME left",
+            "If this folder is under CANVAS_COURSES_ROOT the server already sees it (check list_courses). "
+            "Otherwise get a config entry from claude_desktop_mcp_entry or chatgpt_desktop_mcp_entry",
         ],
     }
 
 
-@mcp.tool(description="Write (or update) CANVAS_TOKEN in a course directory's "
+@mcp.tool(description="AVOID: a token passed here goes through the AI "
+                      "provider's chat logs, and it carries all of the "
+                      "instructor's Canvas access. Do not ask for a token in "
+                      "chat. Preferred: have the instructor run `python3 "
+                      "scripts/set_token.py --course <dir>` in Terminal. Use "
+                      "this tool only if they insist after hearing that. "
+                      "Writes (or updates) CANVAS_TOKEN in a course directory's "
                       ".env file. Creates the file at mode 600 if missing. "
                       "Preserves other variables already in the file. Pass "
                       "course_dir to target a specific course; omit to use "
@@ -2199,16 +2364,7 @@ def set_canvas_token(
     if not cd.exists():
         return {"mode": "error", "message": f"Course directory does not exist: {cd}"}
 
-    env_path = cd / ".env"
-    existing_lines = []
-    if env_path.exists():
-        for raw in env_path.read_text(encoding="utf-8").splitlines():
-            if raw.strip().startswith("CANVAS_TOKEN="):
-                continue
-            existing_lines.append(raw)
-    new_text = "\n".join(existing_lines + [f"CANVAS_TOKEN={token}"]) + "\n"
-    env_path.write_text(new_text, encoding="utf-8")
-    _os.chmod(env_path, _stat.S_IRUSR | _stat.S_IWUSR)  # 0600
+    env_path = write_token(cd, token)
 
     return {
         "mode":    "written",

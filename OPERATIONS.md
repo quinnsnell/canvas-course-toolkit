@@ -4,9 +4,9 @@ Per-script reference for the toolkit. Complements [`README.md`](README.md)
 (setup, overview) and [`HANDOFF.md`](HANDOFF.md) (original design
 decisions during the Learning Suite migration).
 
-All scripts live in `scripts/`. Every script auto-loads `.env` from the
-repo root and uses the same three environment variables: `CANVAS_HOST`,
-`CANVAS_COURSE`, `CANVAS_TOKEN`.
+All scripts live in `scripts/` and take `--course <dir>`. The token comes
+from `<dir>/.env` (save it with `scripts/set_token.py`); the Canvas host
+and course id come from `<dir>/class.yaml`.
 
 ## Scripts
 
@@ -33,6 +33,10 @@ python3 scripts/push_to_canvas.py --publish           # push and publish
 python3 scripts/push_to_canvas.py --only canvas-ml-homepage.html
 ```
 
+It refuses to push anything if a page contains `REPLACE_ME`, `/courses/0`
+or `/assignments/0`, and lists the file and line. Fix `class.yaml`,
+re-render, and push again.
+
 Note: once you are editing a page inside Canvas's Rich Content Editor,
 stop re-pushing it from source — the push overwrites WYSIWYG edits.
 
@@ -46,6 +50,9 @@ python3 scripts/push_quiz_to_canvas.py --list
 python3 scripts/push_quiz_to_canvas.py --quiz "Intro Quiz" --auto-schedule
 python3 scripts/push_quiz_to_canvas.py --all --auto-access-code
 ```
+
+`--auto-schedule` opens each quiz during class. It uses
+`course.class_time` from class.yaml, or `--class-time HH:MM-HH:MM`.
 
 `--export-root PATH` points at the unzipped cartridge. The default is
 `../_archive/ls-exports/<cartridge folder>` (the cartridge moved there

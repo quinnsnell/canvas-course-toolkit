@@ -3,8 +3,9 @@
 #
 # Keeps itself minimal — Python deps, MCP server sanity check, and the
 # blank Claude Desktop entry you paste before everything else happens
-# through conversation (create_course_dir, set_canvas_token, set_canvas,
-# etc. are now MCP tools).
+# through conversation (create_course_dir, set_canvas, etc. are MCP
+# tools). Your Canvas token is saved separately with scripts/set_token.py
+# so it never goes through a chat.
 #
 # Usage:
 #   ./setup.sh
@@ -110,23 +111,29 @@ cat <<'EOF'
   In Claude Desktop, prompt:
 
       "Create a new course directory at ~/classes/cs574/canvas-data from
-       the cs270 example. Here's my Canvas token: <paste>. Course id is
-       40584. I'm <name> <<email>>. Give me the Claude Desktop entry I
-       need to re-register the server with that course."
+       the cs270 example. Course id is 40584. I'm Jane Smith
+       <jsmith@byu.edu>. Class meets 09:30-10:45. Give me the Claude
+       Desktop entry I need to re-register the server with that course."
 
-  The agent runs, in order:
+  Once the folder exists, save your Canvas token here in Terminal.
+  Don't paste it into the chat:
+
+      python3 scripts/set_token.py --course ~/classes/cs574/canvas-data
+
+  The order is:
      1. create_course_dir(dest=..., from_example='cs270')
-     2. set_canvas_token(token=..., course_dir=...)
+     2. You run scripts/set_token.py (above)
      3. claude_desktop_mcp_entry(server_name=..., course_dir=...)
      4. You paste the returned snippet into Claude Desktop config,
         restart, and the server now operates on that course
      5. set_canvas(course_id=..., host=...)
      6. set_instructor(name=..., email=...)
-     7. Fill in remaining class.yaml values with set_* / add_* tools
+     7. set_course(class_time=...) and the other set_* / add_* tools
+     8. health_check, which must show no errors before you push pages
 
   For a brand-new course, call start_new_course() instead of using the
-  cs270 example. For taking over the same course from a previous
-  instructor via Canvas export/import, call onboard_after_canvas_import.
+  cs270 example. If you are taking over a course from a previous
+  instructor, follow docs/TAKING-OVER-A-COURSE.md.
 
   See README.md for more.
 

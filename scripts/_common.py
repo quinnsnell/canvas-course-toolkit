@@ -265,3 +265,127 @@ def find_assignment(course, name_or_id):
         f'{len(matches)} assignments match {name_or_id!r}: '
         f'{[m["name"] for m in matches]}. Use --assignment-id.'
     )
+
+
+# ------------------------------------------------------------
+# Placeholder guard — students must never see REPLACE_ME or a link to
+# course/assignment 0. Used by push_to_canvas.py and the MCP server.
+# ------------------------------------------------------------
+PLACEHOLDER = 'REPLACE_ME'
+_PAGE_PLACEHOLDER_RE = re.compile(
+    r'[^\s"\'<>]*REPLACE_ME[^\s"\'<>]*'
+    r'|(?:/courses/\d+)?/(?:courses|assignments)/(?:0|None)(?=["\'/#?&<\s)]|$)'
+)
+
+
+def scan_text_placeholders(text, filename):
+    """Placeholder hits in one page's HTML: [{file, line, text}, ...]."""
+    return [
+        {'file': filename, 'line': n, 'text': m.group(0)}
+        for n, line in enumerate((text or '').splitlines(), 1)
+        for m in _PAGE_PLACEHOLDER_RE.finditer(line)
+    ]
+
+
+def scan_page_placeholders(pages_dir, filenames=None):
+    """Scan rendered pages (all *.html, or just `filenames`). Files that
+    don't exist are skipped; the caller reports those its own way."""
+    pages_dir = Path(pages_dir)
+    if filenames is None:
+        paths = sorted(pages_dir.glob('*.html'))
+    else:
+        paths = [pages_dir / f for f in filenames]
+    out = []
+    for p in paths:
+        if p.is_file():
+            out += scan_text_placeholders(p.read_text(encoding='utf-8'), p.name)
+    return out
+
+
+def scan_yaml_placeholders(cfg):
+    """Unfilled values in a parsed class.yaml: [{file, path, text, fix}, ...].
+    Works on parsed values, so a comment mentioning REPLACE_ME is fine."""
+    out = []
+
+    def hit(path, value, fix):
+        out.append({'file': 'class.yaml', 'path': path, 'text': str(value), 'fix': fix})
+
+    def walk(node, path):
+        if isinstance(node, dict):
+            for k, v in node.items():
+                walk(v, f'{path}.{k}' if path else str(k))
+        elif isinstance(node, list):
+            for i, v in enumerate(node):
+                walk(v, f'{path}[{i}]')
+        elif isinstance(node, str) and PLACEHOLDER in node:
+            hit(path, node, f'Replace {path} with the real value.')
+
+    walk(cfg, '')
+    cid = ((cfg.get('course') or {}).get('canvas') or {}).get('course_id')
+    if not cid or str(cid).strip() == '0':
+        hit('course.canvas.course_id', cid,
+            'Set it to the number in the Canvas course URL (set_canvas).')
+    for sym, aid in (cfg.get('canvas_assignment_ids') or {}).items():
+        if not aid or str(aid).strip() == '0':
+            hit(f'canvas_assignment_ids.{sym}', aid,
+                f'Run map_assignment_ids, or set_canvas_assignment_id({sym!r}, <id>). '
+                f'If the course has no such assignment, delete the entry.')
+    return out
+
+
+def format_placeholders(hits):
+    """One readable line per hit."""
+    return '\n'.join(
+        f"  {h['file']}{':' + str(h['line']) if 'line' in h else ''}  "
+        f"{h['path'] + ' = ' if 'path' in h else ''}{h['text']}"
+        for h in hits
+    )
+
+
+# ------------------------------------------------------------
+# Class time
+# ------------------------------------------------------------
+DEFAULT_CLASS_TZ = 'America/Denver'
+CLASS_TIME_HELP = (
+    'Ask the instructor what time this class meets (do not guess), then pass '
+    'class_time="HH:MM-HH:MM" (24-hour), or store it once with '
+    'set_course(class_time=..., confirm=True).'
+)
+
+
+def parse_class_time(class_time):
+    """'HH:MM-HH:MM' → (start, end) as datetime.time. Raises ValueError."""
+    from datetime import datetime
+    parts = str(class_time).split('-')
+    if len(parts) != 2:
+        raise ValueError(f'class_time must look like "09:30-10:45", got {class_time!r}')
+    start, end = (datetime.strptime(p.strip(), '%H:%M').time() for p in parts)
+    if end <= start:
+        raise ValueError(f'class_time must end after it starts (24-hour clock), got {class_time!r}')
+    return start, end
+
+
+def resolve_class_time(cfg, class_time=None, class_tz=None):
+    """Explicit argument, else class.yaml's course.class_time / class_tz.
+    class_time comes back None when neither is set: never assume one."""
+    course = (cfg or {}).get('course') or {}
+    return (class_time or course.get('class_time') or None,
+            class_tz or course.get('class_tz') or DEFAULT_CLASS_TZ)
+
+
+# ------------------------------------------------------------
+# Token file
+# ------------------------------------------------------------
+def write_token(course_dir, token):
+    """Set CANVAS_TOKEN in <course_dir>/.env at mode 600, keeping every
+    other line. Returns the .env path."""
+    path = Path(course_dir) / '.env'
+    kept = []
+    if path.exists():
+        kept = [ln for ln in path.read_text(encoding='utf-8').splitlines()
+                if not ln.strip().startswith('CANVAS_TOKEN=')]
+        os.chmod(path, 0o600)      # tighten before the token goes in
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, 'w', encoding='utf-8') as f:
+        f.write('\n'.join(kept + [f'CANVAS_TOKEN={token}']) + '\n')
+    return path
