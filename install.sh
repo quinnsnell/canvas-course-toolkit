@@ -32,6 +32,7 @@ bold "Canvas Course Toolkit installer"
 echo
 
 # 1. uv --------------------------------------------------------------
+ORIG_PATH="$PATH"   # what the user's own shell has; step 2 compares against it
 export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
 if command -v uv >/dev/null 2>&1; then
     ok "uv $(uv --version | awk '{print $2}') is already installed"
@@ -58,6 +59,25 @@ fi
 BIN="$(uv tool dir --bin)"
 [ -x "$BIN/canvas-toolkit" ] || { err "canvas-toolkit is missing from $BIN"; exit 1; }
 ok "Installed into $BIN"
+
+# Make the commands work by name in new Terminal windows. uv skips this
+# when the folder is already on PATH, and the export above put it on ours,
+# so ask with the user's own PATH.
+case ":$ORIG_PATH:" in
+    *":$BIN:"*) ;;
+    *)
+        UV="$(command -v uv)"
+        # uv also exits non-zero when the startup files are already set up
+        # and this window is just older than they are, as on a quick re-run.
+        if OUT="$(env PATH="$ORIG_PATH" "$UV" tool update-shell 2>&1)" ||
+           [[ "$OUT" == *"already up-to-date"* ]]; then
+            ok "Open a new Terminal window to use canvas-toolkit by name"
+        else
+            printf '%s\n' "$OUT" >&2
+            err "Couldn't add $BIN to your PATH. Use $BIN/canvas-toolkit instead."
+        fi
+        ;;
+esac
 
 # 3. setup -----------------------------------------------------------
 # Read answers from the terminal even when this script arrives on a pipe.
