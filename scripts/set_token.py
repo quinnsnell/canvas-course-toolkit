@@ -1,13 +1,18 @@
 #!/usr/bin/env python3
-"""Save your Canvas access token for one course, without it passing
-through an AI chat.
+"""Save your Canvas access token, without it passing through an AI chat.
 
 Run this yourself in Terminal. It asks for the token (nothing shows as
-you paste), checks it against Canvas, and writes it to <course>/.env at
+you paste), checks it against Canvas, and writes it to a .env file at
 mode 600. Other lines in .env are kept. Stdlib only.
 
-  python3 scripts/set_token.py --course ~/classes/cs270/canvas-data
-  python3 scripts/set_token.py --course ~/classes/cs270/canvas-data --no-verify
+By default the token goes in <courses root>/.env (~/classes/.env), where
+every course folder under it finds it, so one token covers all of your
+courses and sections. --course saves it for one course only instead.
+
+  canvas-toolkit token                    # installed copy
+  python3 scripts/set_token.py            # from a git clone
+  python3 scripts/set_token.py --course ~/classes/cs270
+  python3 scripts/set_token.py --host canvas.example.edu --no-verify
 
 Create a token in Canvas: Account -> Settings -> + New Access Token.
 """
@@ -19,8 +24,13 @@ import urllib.error
 import urllib.request
 import warnings
 
+import os
+from pathlib import Path
+
 from _common import (add_course_arg, set_course_dir, class_yaml_path,
-                     _course_from_yaml, write_token)
+                     _course_from_yaml, write_token, courses_root)
+
+DEFAULT_HOST = "byu.instructure.com"
 
 
 def read_token():
@@ -48,20 +58,32 @@ def whoami(host, token):
 
 def main(argv=None):
     p = argparse.ArgumentParser(
-        description="Save your Canvas token to <course>/.env, outside any AI chat.")
-    add_course_arg(p)
+        description="Save your Canvas token, outside any AI chat. By default it "
+                    "is shared by every course under your courses folder.")
+    add_course_arg(p, help="Save the token for this one course folder only.")
+    p.add_argument("--root", metavar="PATH",
+                   help="Courses folder to save the shared token in "
+                        "(default: $CANVAS_COURSES_ROOT or ~/classes).")
+    p.add_argument("--host", help=f"Canvas address to check the token against "
+                                  f"(default: the course's, else {DEFAULT_HOST}).")
     p.add_argument("--no-verify", action="store_true",
                    help="Save without checking the token against Canvas.")
     args = p.parse_args(argv)
 
-    course_dir = set_course_dir(args.course)
-    if not class_yaml_path().is_file():
-        sys.exit(f"No class.yaml in {course_dir}. Create the course directory first "
-                 f"(create_course_dir), or check the --course path.")
+    if args.course:
+        folder = set_course_dir(args.course)
+        if not class_yaml_path().is_file():
+            sys.exit(f"No class.yaml in {folder}. Create the course directory first "
+                     f"(create_course_dir), or check the --course path.")
+        host = args.host or _course_from_yaml()[0]
+    else:
+        if args.root:
+            os.environ["CANVAS_COURSES_ROOT"] = str(Path(args.root).expanduser())
+        folder = courses_root()
+        host = args.host or DEFAULT_HOST
 
     token = read_token()
 
-    host, _ = _course_from_yaml()
     if args.no_verify:
         print("Skipped the Canvas check.")
     elif not host:
@@ -76,7 +98,7 @@ def main(argv=None):
         except OSError as e:
             print(f"Couldn't reach {host} to check the token ({e}); saving it anyway.")
 
-    print(f"Saved to {write_token(course_dir, token)} (readable only by you).")
+    print(f"Saved to {write_token(folder, token)} (readable only by you).")
 
 
 if __name__ == "__main__":

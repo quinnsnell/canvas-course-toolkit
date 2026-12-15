@@ -47,6 +47,7 @@ from _common import (  # noqa: E402
     load_env, api, paginate, active_student_ids, get_course_dir, set_course_dir,
     scan_yaml_placeholders, scan_page_placeholders, scan_text_placeholders,
     parse_class_time, resolve_class_time, CLASS_TIME_HELP, write_token,
+    courses_root as _common_courses_root, shared_env_path, _token_in,
 )
 
 from ruamel.yaml import YAML  # noqa: E402
@@ -223,13 +224,10 @@ class _CourseInfo:
 
 
 def _courses_root() -> Path:
-    env = os.environ.get("CANVAS_COURSES_ROOT")
-    if env:
-        return Path(env).expanduser().resolve()
-    # Default: the directory ABOVE the toolkit checkout (so with the
-    # toolkit at ~/classes/canvas-course-toolkit, courses live in
-    # ~/classes/<code>/canvas-data/).
-    return ROOT.parent
+    # $CANVAS_COURSES_ROOT, else the folder above a git checkout
+    # (~/classes for ~/classes/canvas-course-toolkit), else ~/classes
+    # for an installed copy. See _common.courses_root.
+    return _common_courses_root()
 
 
 def _course_info_from_dir(folder_name: str, course_dir: Path) -> _CourseInfo:
@@ -255,7 +253,7 @@ def _course_info_from_dir(folder_name: str, course_dir: Path) -> _CourseInfo:
         canvas_course_id=course_id,
         course_code=code,
         course_title=title,
-        has_token=(course_dir / ".env").is_file(),
+        has_token=bool(_token_in(course_dir / ".env") or _token_in(shared_env_path())),
     )
 
 
@@ -2077,6 +2075,65 @@ def reschedule_to_semester(
 # ============================================================
 # TOOL: onboard_after_canvas_import  (one-call handoff)
 # ============================================================
+_NEW_COURSE_NAME_RE = __import__("re").compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
+
+
+def _example_for(name: str) -> str:
+    """The course-info.examples/ folder a new course folder starts from:
+    the one whose name the folder name starts with (cs270-sec1 → cs270).
+    No guess past that, so a mistyped course name isn't made a folder."""
+    examples = sorted(p.name for p in (ROOT / "course-info.examples").iterdir()
+                      if p.is_dir())
+    key = "".join(c for c in name.lower() if c.isalnum())
+    hits = [e for e in examples
+            if key.startswith("".join(c for c in e.lower() if c.isalnum()))]
+    if len(hits) == 1:
+        return hits[0]
+    raise RuntimeError(f"No course folder {name!r} under {_courses_root()}, and its "
+                       f"name doesn't start with an example's ({examples}). Check "
+                       f"list_courses for a typo, or call create_course_dir first.")
+
+
+def _maybe_create_course(name: str) -> dict | None:
+    """Create <courses_root>/<name> from an example when `name` is a plain
+    folder name (with a letter in it, so not a Canvas id) that matches no
+    course yet. Returns what was created, or None if nothing was."""
+    if not _NEW_COURSE_NAME_RE.fullmatch(name) or not any(c.isalpha() for c in name):
+        return None
+    try:
+        _resolve_course(name)
+        return None
+    except RuntimeError as e:
+        if not str(e).startswith(("Unknown course", "No courses found")):
+            return None          # ambiguous etc.: let the normal error surface
+    example = _example_for(name)
+    dest = _courses_root() / name
+    res = globals()["create_course_dir"].fn(dest=str(dest), from_example=example)
+    if res.get("mode") != "created":
+        raise RuntimeError(res.get("message") or f"Could not create {dest}.")
+    return {"path": str(dest), "from_example": example}
+
+
+def _create_course_if_missing(wrapped):
+    """Outside @_course_param: make the course folder first if needed, so
+    a new instructor's first prompt can be "onboard me" with no setup."""
+    @functools.wraps(wrapped)        # also copies __signature__ and .fn
+    def wrapper(*args, **kwargs):
+        created = None
+        course = kwargs.get("course")
+        if course:
+            with _COURSE_LOCK:
+                try:
+                    created = _maybe_create_course(str(course).strip())
+                except SystemExit as e:
+                    raise RuntimeError(_exit_message(e)) from None
+        res = wrapped(*args, **kwargs)
+        if created and isinstance(res, dict):
+            res = {"created_course_folder": created, **res}
+        return res
+    return wrapper
+
+
 @mcp.tool(description="One-shot onboarding for a new instructor who has just "
                       "imported the course via Canvas's native Export / Import. "
                       "Chains: fork_course_for_new_semester → map_assignment_ids "
@@ -2089,7 +2146,12 @@ def reschedule_to_semester(
                       "calling, ask the instructor for their own Discord invite, "
                       "TA-hours sheet link, and class_time ('HH:MM-HH:MM', "
                       "24-hour); never guess these. Dry-run by default. Set "
-                      "confirm=True to execute end-to-end.")
+                      "confirm=True to execute end-to-end. If `course` is a "
+                      "plain folder name (such as 'cs270') with no course "
+                      "folder yet, the folder is first created under "
+                      "CANVAS_COURSES_ROOT from the matching example, so no "
+                      "separate create_course_dir call is needed.")
+@_create_course_if_missing
 @_course_param
 def onboard_after_canvas_import(
     course_id: int,
@@ -2273,8 +2335,9 @@ import shlex as _shlex
 
 @mcp.tool(description="Create a new course directory from a scrubbed example in "
                       "course-info.examples/. Copies class.yaml (with REPLACE_ME "
-                      "placeholders) and pages-src/, creates an empty .env at "
-                      "mode 600, and returns the path. The copied class.yaml "
+                      "placeholders) and pages-src/, and returns the path. "
+                      "The Canvas token is shared by all courses (saved once by "
+                      "the installer); no per-course .env is needed. The copied class.yaml "
                       "still needs its REPLACE_ME values filled in — use "
                       "set_canvas, set_instructor, etc., after calling this. "
                       "Idempotent: refuses to overwrite an existing class.yaml "
@@ -2317,20 +2380,19 @@ def create_course_dir(
 
     (dest_p / "pages").mkdir(exist_ok=True)
 
-    env_path = dest_p / ".env"
-    if not env_path.exists():
-        env_path.write_text("CANVAS_TOKEN=paste_your_token_here\n", encoding="utf-8")
-        _os.chmod(env_path, _stat.S_IRUSR | _stat.S_IWUSR)  # 0600
+    token_saved = bool(_token_in(dest_p / ".env") or _token_in(shared_env_path()))
+    token_step = ([] if token_saved else [
+        "No Canvas token is saved yet. Have the instructor run `canvas-toolkit token` "
+        "in Terminal (from a git clone: python3 "
+        f"{_shlex.quote(str(ROOT / 'scripts' / 'set_token.py'))}), or re-run the "
+        "installer. Do NOT ask for the token in chat."])
 
     return {
         "mode":        "created",
         "path":        str(dest_p),
         "copied":      copied,
-        "env_created": not env_path.read_text().startswith("CANVAS_TOKEN=paste_your_token_here\n") is False,
-        "next_steps": [
-            f"Have the instructor run this in Terminal to save their Canvas token. Do NOT "
-            f"ask for the token in chat: python3 {_shlex.quote(str(ROOT / 'scripts' / 'set_token.py'))} "
-            f"--course {_shlex.quote(str(dest_p))}",
+        "token_saved": token_saved,
+        "next_steps": token_step + [
             "Ask the instructor for their class time, their own Discord invite and their TA-hours sheet link",
             f"Course imported from a previous instructor: onboard_after_canvas_import(course={str(dest_p)!r}, ...), dry-run first",
             f"Otherwise: set_canvas, set_instructor and set_course(class_time=...), each with course={str(dest_p)!r}",
@@ -2374,6 +2436,16 @@ def set_canvas_token(
     }
 
 
+def _server_command() -> tuple[str, list[str]]:
+    """How an app should launch this server: the installed `canvas-mcp`
+    if there is one, else this Python running server.py."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("_cct_cli", HERE / "cli.py")
+    cli = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(cli)
+    return cli.server_command()
+
+
 @mcp.tool(description="Return the JSON snippet to paste into Claude Desktop's "
                       "claude_desktop_config.json so that this MCP server "
                       "drives a specific course directory. Also returns the "
@@ -2388,12 +2460,12 @@ def claude_desktop_mcp_entry(
 ) -> dict:
     import platform as _platform
     cd = Path(course_dir).expanduser().resolve() if course_dir else get_course_dir()
-    server_path = ROOT / "canvas_mcp" / "server.py"
+    command, args = _server_command()
 
     entry = {
         server_name: {
-            "command": "python3",
-            "args":    [str(server_path)],
+            "command": command,
+            "args":    args,
             "env":     {"COURSE_DIR": str(cd)},
         }
     }
@@ -2437,16 +2509,16 @@ def chatgpt_desktop_mcp_entry(
     course_dir: str | None = None,
 ) -> dict:
     cd = Path(course_dir).expanduser().resolve() if course_dir else get_course_dir()
-    server_path = ROOT / "canvas_mcp" / "server.py"
+    command, args = _server_command()
 
-    # TOML by hand: trivial for this shape (string values only, no special chars).
+    # TOML by hand: a JSON string is a valid TOML basic string.
     lines = [
         f"[mcp_servers.{server_name}]",
-        f'command = "python3"',
-        f'args = ["{server_path}"]',
+        f"command = {_json.dumps(command)}",
+        f"args = [{', '.join(_json.dumps(a) for a in args)}]",
         f"",
         f"[mcp_servers.{server_name}.env]",
-        f'COURSE_DIR = "{cd}"',
+        f"COURSE_DIR = {_json.dumps(str(cd))}",
     ]
     snippet = "\n".join(lines)
     config_path = "~/.codex/config.toml"
@@ -2784,5 +2856,10 @@ def planner_remove_pending_notes(ids: list[str], confirm: bool = False) -> dict:
 # ------------------------------------------------------------
 # Entry point
 # ------------------------------------------------------------
-if __name__ == "__main__":
+def main() -> None:
+    """Run the server over stdio (the `canvas-mcp` command)."""
     mcp.run("stdio")
+
+
+if __name__ == "__main__":
+    main()

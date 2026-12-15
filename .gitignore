@@ -28,3 +28,4 @@ Student Results - *.csv
 # Editor
 .idea/
 .vscode/
+dist/

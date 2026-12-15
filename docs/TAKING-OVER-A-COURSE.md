@@ -3,8 +3,9 @@
 For an instructor inheriting a Canvas course that already runs on this
 toolkit. CS 270 is the running example. Allow about an hour.
 
-You need Python 3.10+, an empty Canvas shell for your semester, and either
-ChatGPT Desktop or Claude Desktop. The commands below are for a Mac.
+You need a Mac, an empty Canvas shell for your semester, and either
+ChatGPT Desktop or Claude Desktop. You don't need to install Python
+first; the installer takes care of it.
 
 ## 1. Copy the Canvas course
 
@@ -13,81 +14,86 @@ ChatGPT Desktop or Claude Desktop. The commands below are for a Mac.
 2. In your new shell: **Settings → Import Course Content → Canvas Course
    Export Package**. Wait for it to finish.
 
-Keep the course **unpublished** until step 8. The imported pages still
+Keep the course **unpublished** until step 6. The imported pages still
 have the previous instructor's name, Discord link and dates on them.
 
-## 2. Install the toolkit
+## 2. Make a Canvas token
 
-In Terminal:
+In Canvas: **Account → Settings → + New Access Token**. Set it to expire
+at the end of the semester, and copy it. The token can do anything you
+can do in Canvas, so treat it like a password. It goes into Terminal in
+the next step, **never into a chat**. If it ever lands in a chat, delete
+it in Canvas and make a new one.
+
+## 3. Install (one command)
+
+Open Terminal and paste:
 
 ```bash
-mkdir -p ~/classes && cd ~/classes
-git clone https://github.com/quinnsnell/canvas-course-toolkit.git
-cd canvas-course-toolkit
-python3 -m venv .venv
-.venv/bin/pip install -r requirements.txt
+/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/quinnsnell/canvas-course-toolkit/main/install.sh)"
 ```
 
-## 3. Connect your AI app
+It asks three things:
 
-Replace `<you>` with your Mac username. Use the venv's Python, as shown,
-so the server can find what you just installed.
+1. **Folder for your courses.** Press Return for `~/classes`.
+2. **Canvas address.** Press Return for `byu.instructure.com`.
+3. **Your token.** Paste it; nothing shows as you paste. It answers with
+   your name and saves the token in `~/classes/.env`, readable only by you.
+   One token covers every course and section you teach.
 
-**ChatGPT Desktop:** add this to `~/.codex/config.toml` (create the file
-if it isn't there), then start a new chat.
+Then it connects the toolkit to ChatGPT and/or Claude for you (it asks
+for each app it finds) and keeps a `.bak` copy of any settings file it
+changes. When it finishes:
+
+- **ChatGPT:** start a new chat. Check it by asking "What Canvas course
+  toolkit tools do you have?"
+- **Claude:** quit it fully (⌘Q) and reopen it.
+
+Run the same command again any time to update the toolkit.
+
+> **On a university ChatGPT workspace (BYU's included):** IT can limit
+> which MCP servers are allowed. If the tools don't appear, ask IT to
+> allow a local MCP server named `canvas` whose command is
+> `/Users/<you>/.local/bin/canvas-mcp`. See OpenAI's
+> [managed configuration](https://developers.openai.com/codex/enterprise/managed-configuration)
+> page.
+
+<details>
+<summary>What the installer does, if you'd rather do it by hand</summary>
+
+```bash
+curl -LsSf https://astral.sh/uv/install.sh | sh        # uv, which brings its own Python
+uv tool install git+https://github.com/quinnsnell/canvas-course-toolkit
+canvas-toolkit token                                    # saves ~/classes/.env
+canvas-toolkit register chatgpt                         # and/or: claude
+```
+
+`register` writes this entry into `~/.codex/config.toml` (ChatGPT) or
+`claude_desktop_config.json` (Claude):
 
 ```toml
 [mcp_servers.canvas]
-command = "/Users/<you>/classes/canvas-course-toolkit/.venv/bin/python"
-args = ["/Users/<you>/classes/canvas-course-toolkit/canvas_mcp/server.py"]
+command = "/Users/<you>/.local/bin/canvas-mcp"
+args = []
 
 [mcp_servers.canvas.env]
 CANVAS_COURSES_ROOT = "/Users/<you>/classes"
 ```
 
-Check it by asking: "What Canvas course toolkit tools do you have?"
-
-> **On a university ChatGPT workspace (BYU's included):** IT can limit
-> which MCP servers are allowed. If the tools don't appear, ask IT to
-> allow a local MCP server. They will need the server name (`canvas`) and
-> the exact `command` above. See OpenAI's
-> [managed configuration](https://developers.openai.com/codex/enterprise/managed-configuration)
-> page.
-
-**Claude Desktop** works too: use the JSON entry in
-[`canvas_mcp/README.md`](../canvas_mcp/README.md#configure-in-claude-desktop)
-with the same Python path, then quit (⌘Q) and reopen.
-
-## 4. Create your course folder
-
-Ask your AI app:
-
-> Create a course directory at `~/classes/cs270` from the cs270 example.
+In ChatGPT you can also add it under **Settings → MCP servers → Add
+server** (STDIO) with that command and environment variable.
+</details>
 
 **Teaching two sections?**
 
-- **Separate Canvas shells:** make one folder per shell, such as
-  `~/classes/cs270-sec1` and `~/classes/cs270-sec2`. Do steps 1 and 4–8
-  for each, and name the folder in your prompts ("in cs270-sec1, …").
-  "CS 270" alone matches both, so the tools will ask which you mean.
-- **One cross-listed shell:** make one folder. Bulk grading and date
+- **Separate Canvas shells:** use one course folder per shell, such as
+  `cs270-sec1` and `cs270-sec2`. Do steps 1, 5 and 6 for each, and name
+  the folder in your prompts ("in cs270-sec1, …"). "CS 270" alone
+  matches both, so the tools will ask which you mean.
+- **One cross-listed shell:** use one folder. Bulk grading and date
   changes then reach every student in both sections.
 
-## 5. Save your Canvas token (in Terminal, never in chat)
-
-In Canvas: **Account → Settings → + New Access Token**. Set it to expire
-at the end of the semester. Then, in Terminal:
-
-```bash
-python3 ~/classes/canvas-course-toolkit/scripts/set_token.py --course ~/classes/cs270
-```
-
-Paste the token when asked; nothing shows as you paste. It should answer
-with your name. The token can do anything you can do in Canvas, so treat
-it like a password. If it ever lands in a chat, delete it in Canvas and
-make a new one.
-
-## 6. Gather what is yours
+## 4. Gather what is yours
 
 The toolkit can't fill these in for you:
 
@@ -102,12 +108,15 @@ If one cross-listed shell has sections that meet at different times,
 store one time and give the other in the prompt when you make that
 section's quiz. Then assign each quiz to its section in Canvas.
 
-## 7. Onboard, with a dry run first
+## 5. Onboard, with a dry run first
 
 > I imported CS 270 for Winter 2027 into Canvas course `12345`. Use the
 > course folder `cs270`. I'm Jane Smith, `jsmith@byu.edu`. My Discord
 > invite is `…`, my TA-hours sheet is `…`, and class meets 09:30-10:45.
 > Run onboard_after_canvas_import as a dry run and show me what it would do.
+
+If `~/classes/cs270` doesn't exist yet, this first makes it from the
+CS 270 example, so there is no separate step for the course folder.
 
 Read the preview. If it looks right, reply "Go ahead with confirm=True."
 It updates your course file, matches up assignments, builds the pages,
@@ -120,7 +129,7 @@ Assignment dates are still last semester's. Ask for a dry run of
 `reschedule_to_semester` for your Canvas course id, with both semesters'
 start dates and your end date.
 
-## 8. Check before students see it
+## 6. Check before students see it
 
 > Run health_check on cs270.
 
@@ -137,7 +146,7 @@ for policies you would change, and publish.
   provider. In chat, keep `at_risk_report` on its default, which gives
   counts and no names. For names, run it yourself in Terminal:
   ```bash
-  ~/classes/canvas-course-toolkit/.venv/bin/python ~/classes/canvas-course-toolkit/scripts/at_risk_report.py --course ~/classes/cs270
+  canvas-toolkit run at_risk_report --course ~/classes/cs270
   ```
 - **Class Planner tools (`planner_…`) are optional.** They need a
   separate planner project, which the previous instructor can introduce

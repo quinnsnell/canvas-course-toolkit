@@ -63,120 +63,55 @@ code changes merge.
 
 ## I'm a new instructor adopting this toolkit
 
-**Taking over a course that already uses this toolkit?** Follow
-[`docs/TAKING-OVER-A-COURSE.md`](docs/TAKING-OVER-A-COURSE.md) instead;
-it is the same setup in order, for that case.
+Taking over a course that already runs on the toolkit? Follow
+[`docs/TAKING-OVER-A-COURSE.md`](docs/TAKING-OVER-A-COURSE.md). The short
+version:
 
-Most of the setup happens through conversation with the MCP server:
-creating the course directory and filling in class.yaml are MCP tool
-calls. Your Canvas token is the exception. You save it yourself in
-Terminal, so it never passes through an AI chat.
+### 1. Make a Canvas token
 
-### 1. Clone + install
+In Canvas: **Account → Settings → + New Access Token**. One semester's
+expiry is fine. Keep it out of every chat.
 
-```bash
-# On GitHub: fork quinnsnell/canvas-course-toolkit → <you>/canvas-course-toolkit
-
-cd ~/classes      # or anywhere you like — path is not special
-git clone git@github.com:<you>/canvas-course-toolkit.git
-cd canvas-course-toolkit
-python3 -m pip install --user -r requirements.txt
-```
-
-If pip complains, use a venv:
-```bash
-python3 -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
-```
-
-### 2. Register a bare MCP entry in your AI host
-
-Pick the host(s) you'll drive the course from. Both can point at the
-same server; you can register in both.
-
-**Claude Desktop** — edit
-`~/Library/Application Support/Claude/claude_desktop_config.json`
-(macOS) or `%APPDATA%\Claude\claude_desktop_config.json` (Windows) and
-add to `mcpServers`:
-
-```json
-{
-  "mcpServers": {
-    "canvas-toolkit": {
-      "command": "python3",
-      "args": ["/Users/<you>/classes/canvas-course-toolkit/canvas_mcp/server.py"]
-    }
-  }
-}
-```
-
-**ChatGPT Desktop** (macOS) — edit `~/.codex/config.toml` (create it if
-missing; the file is shared with the Codex CLI and IDE extension) and
-append:
-
-```toml
-[mcp_servers.canvas-toolkit]
-command = "python3"
-args = ["/Users/<you>/classes/canvas-course-toolkit/canvas_mcp/server.py"]
-```
-
-No `COURSE_DIR` yet in either host — the server starts without one.
-You'll use it to create the course directory. After that, add
-`"env": { "CANVAS_COURSES_ROOT": "/Users/<you>/classes" }` to this one
-entry and it drives every course under that folder (see "Driving
-multiple courses" below).
-
-Reload so the host picks up the entry:
-- **Claude Desktop** reads its config only at launch — **fully quit**
-  (⌘Q, not just close the window) and reopen.
-- **ChatGPT Desktop** watches `~/.codex/config.toml` and picks up new
-  `[mcp_servers.*]` entries in the next conversation — no restart
-  needed. (A full restart is still fine, just not required.)
-
-### 3. Generate your Canvas access token
-
-In Canvas: **Account → Settings → + New Access Token** (under "Approved
-Integrations"). Short expiry (one semester) is fine. Copy the token
-immediately — Canvas will not show it again.
-
-Don't paste it into a chat: it carries all of your Canvas access. Once
-the course directory exists (step 4), save it in Terminal:
+### 2. Install (one command, macOS or Linux)
 
 ```bash
-python3 scripts/set_token.py --course ~/classes/cs574/canvas-data
+/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/quinnsnell/canvas-course-toolkit/main/install.sh)"
 ```
 
-The script hides what you paste, checks it with Canvas, and writes
-`<course>/.env` at mode 600.
+The installer:
 
-### 4. One conversation for everything else
+- installs [uv](https://docs.astral.sh/uv/) if needed, which brings its
+  own Python, so nothing else needs installing first;
+- installs the toolkit with `uv tool install` (no clone, no venv), which
+  puts `canvas-mcp` and `canvas-toolkit` in `~/.local/bin`;
+- asks for your courses folder (default `~/classes`) and your Canvas
+  token, checks the token and saves it once in `~/classes/.env` (mode
+  600) for every course;
+- adds a `canvas` server entry to ChatGPT (`~/.codex/config.toml`) and/or
+  Claude (`claude_desktop_config.json`), keeping a `.bak` copy.
 
-Open your AI host (Claude Desktop or ChatGPT Desktop) and prompt:
+Run it again to update. Then start a new ChatGPT chat, or quit (⌘Q) and
+reopen Claude.
+
+Later on: `canvas-toolkit token` replaces the token, `canvas-toolkit
+register chatgpt|claude` re-adds an app's entry, and `canvas-toolkit run
+<script> …` runs any of the scripts below.
+
+**Working on the toolkit itself?** Clone it and run `./setup.sh`, which
+runs the same installer against your clone in editable mode.
+
+### 3. One conversation for everything else
 
 > **New course from the example:**
 >
-> "Create a new course directory at `~/classes/cs574/canvas-data` from
-> the cs270 example. Course id is `40584`. I'm Jane Smith
-> `<jsmith@byu.edu>`. Class meets 09:30-10:45. Generate the MCP entry I
-> need to re-register the server with that course."
+> "Create a new course directory at `~/classes/cs574` from the cs270
+> example. Course id is `40584`. I'm Jane Smith `<jsmith@byu.edu>`."
 
-The agent calls, with your approval:
-1. `create_course_dir(dest=..., from_example='cs270')` — mkdir, copy example, chmod stub `.env`
-2. *(you, in Terminal)* `python3 scripts/set_token.py --course <dir>`, as in step 3
-3. Pick the one that matches your host:
-   - `claude_desktop_mcp_entry(server_name=..., course_dir=...)` — returns a JSON snippet for `claude_desktop_config.json`
-   - `chatgpt_desktop_mcp_entry(server_name=..., course_dir=...)` — returns a TOML snippet for `~/.codex/config.toml`
-
-Paste the snippet into your host's config and reload (⌘Q + reopen for
-Claude Desktop; just start a new chat for ChatGPT Desktop). The agent
-now operates on that course. Then continue filling in details:
-
-4. `set_canvas(course_id=..., host=...)`
-5. `set_instructor(name=..., email=...)`
-6. `import_from_canvas` — pulls course title, assignment-group weights, every assignment's id, and the list of Canvas pages into class.yaml. Additive; `overwrite=True` to replace differing values.
-7. `set_course(class_time="09:30-10:45")` — when your class meets. In-class quizzes use it; the toolkit asks rather than assuming one.
-8. `add_lab`, `set_grading_breakdown`, etc. — fill in the fields Canvas doesn't carry.
-9. `health_check` — must show no errors. Pages that still contain `REPLACE_ME` or a link to assignment 0 can't be pushed.
+The agent calls `create_course_dir`, then `set_canvas`, `set_instructor`,
+`import_from_canvas` (pulls course title, assignment-group weights, every
+assignment's id and the list of Canvas pages into class.yaml), and the
+other `set_*` / `add_*` tools for what Canvas doesn't carry. Any folder
+under `~/classes` is found automatically; there is nothing to re-register.
 
 > **Taking over the same course (Canvas Export → Import) from a previous instructor:**
 >
@@ -200,12 +135,13 @@ The agent calls `import_from_canvas`, which populates `canvas_assignment_groups`
 
 ### Driving multiple courses
 
-One server entry drives every course. Set `CANVAS_COURSES_ROOT` (default:
-the folder above the toolkit) and leave `COURSE_DIR` unset; the server
-finds each `<sub>/canvas-data/class.yaml` or `<sub>/class.yaml` under it,
+One server entry drives every course. `CANVAS_COURSES_ROOT` (the
+installer sets it; default `~/classes`, or the folder above a git clone)
+is scanned for each `<sub>/canvas-data/class.yaml` or `<sub>/class.yaml`,
 and every course-scoped tool takes `course=` (`list_courses` shows the
-choices). Each course keeps its own `.env` token, and class.yaml's
-`course.canvas` host and id always win over anything in `.env`.
+choices). The token comes from `<course>/.env` if a course has its own,
+else the shared `CANVAS_COURSES_ROOT/.env`. class.yaml's `course.canvas`
+host and id always win over anything in `.env`.
 
 The older per-course setup (one entry per course, each with its own
 `COURSE_DIR`) still works: calls without `course=` fall back to that
@@ -217,11 +153,9 @@ entry's `COURSE_DIR`.
   in Canvas and re-run `scripts/set_token.py` in Terminal.
 - **`404 Not Found` on the course** — wrong `course_id`. Re-run
   `set_canvas(course_id=<correct>)`.
-- **Host doesn't see the tools** — check the path in the host's config
-  (`claude_desktop_config.json` or `~/.codex/config.toml`) is absolute
-  and the Python at that path can import `mcp`. Run
-  `python3 /path/to/canvas-course-toolkit/canvas_mcp/server.py` manually;
-  it should print nothing and wait for input (stdio). Logs for Claude
+- **Host doesn't see the tools** — run `canvas-toolkit register chatgpt`
+  (or `claude`) again, then reload the app. Running `~/.local/bin/canvas-mcp`
+  by hand should print nothing and wait for input (stdio). Logs for Claude
   Desktop land in `~/Library/Logs/Claude/mcp-server-<name>.log`.
 
 ---
