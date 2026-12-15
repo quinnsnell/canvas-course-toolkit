@@ -30,6 +30,11 @@
 </ol>
 </div>
 
+<!-- ============ CLASS SCHEDULE LINK ============ -->
+<div style="background-color: #eef2f7; border-left: 5px solid #002E5D; border-radius: 4px; padding: 14px 20px; margin: 28px 0 22px 0;">
+<p style="margin: 0; line-height: 1.7; color: #2b3440;"><a href="https://{{ course.canvas.host }}/courses/{{ course.canvas.course_id }}/pages/schedule" style="color: #002E5D; font-weight: bold; font-size: 1.45em;">Class Schedule</a>: meeting-by-meeting topics and due dates.</p>
+</div>
+
 <h2 style="color: #002E5D; border-bottom: 2px solid #002E5D; padding-bottom: 7px; margin-top: 34px; margin-bottom: 6px; font-size: 1.45em;">Course Resources</h2>
 
 <p style="color: #5a6675; margin-top: 0; margin-bottom: 16px; font-size: 0.95em;">Click any heading to expand it. Everything that is not week-by-week coursework lives here.</p>
@@ -41,6 +46,7 @@
 
 <ul style="margin: 8px 0 0 0; padding-left: 20px; line-height: 1.8;">
 <li><a href="/courses/{{ course.canvas.course_id }}/assignments/syllabus">Full syllabus</a> <span style="color: #5a6675;">&mdash; start here</span></li>
+<li><a href="https://{{ course.canvas.host }}/courses/{{ course.canvas.course_id }}/pages/schedule">Class Schedule</a> <span style="color: #5a6675;">&mdash; meeting-by-meeting topics, slides, readings, and due dates</span></li>
 <li><a href="/courses/{{ course.canvas.course_id }}/assignments">All assignments</a> <span style="color: #5a6675;">&mdash; projects, reading quizzes, and exams, grouped by category</span></li>
 </ul>
 
@@ -94,14 +100,14 @@
 </details>
 
 <!-- ============ SECTION: PROJECTS ============ -->
-{%- set projects_cat = (grading.categories | selectattr("name", "equalto", "Assignments") | list | first) %}
+{%- set projects_cat = {"weight": (grading.categories | selectattr("name", "in", ["Assignments", "Capstone"]) | sum(attribute="weight"))} %}
 <details style="margin-bottom: 10px; border: 1px solid #d8dee6; border-left: 5px solid #002E5D; border-radius: 4px; background-color: #ffffff;">
 <summary style="cursor: pointer; padding: 13px 15px; font-size: 1.06em; font-weight: bold; color: #002E5D; background-color: #eef2f7;"><h3 style="display: inline; margin: 0; padding: 0; font-size: inherit; color: inherit; font-weight: inherit;">Projects <span style="font-weight: normal; color: #5a6675;">&mdash; {{ projects_cat.weight }}% of grade</span></h3></summary>
 <div style="padding: 6px 20px 16px 20px;">
 
 <p style="margin: 10px 0 0 0; line-height: 1.7; color: #2b3440;">{{ labs.framing }}</p>
 
-<h4 style="margin: 18px 0 6px 0; color: #5a6675; font-size: 0.93em; font-weight: bold; text-transform: uppercase; letter-spacing: 0.04em;">The seven projects</h4>
+<h4 style="margin: 18px 0 6px 0; color: #5a6675; font-size: 0.93em; font-weight: bold; text-transform: uppercase; letter-spacing: 0.04em;">The {{ {1:"one",2:"two",3:"three",4:"four",5:"five",6:"six",7:"seven",8:"eight",9:"nine",10:"ten"}.get(labs["items"]|length, labs["items"]|length) }} projects</h4>
 <ol style="margin: 0; padding-left: 22px; line-height: 1.8;">
 {%- for lab in labs["items"] %}
 {%- set lab_id = canvas_assignment_ids[lab.canvas_slug] if lab.canvas_slug and canvas_assignment_ids and lab.canvas_slug in canvas_assignment_ids else None %}
@@ -141,7 +147,7 @@
 </details>
 
 <!-- ============ SECTION: EXAMS ============ -->
-{%- set exams_cat = (grading.categories | selectattr("name", "equalto", "Exams") | list | first) %}
+{%- set exams_cat = {"weight": (grading.categories | selectattr("name", "in", ["Exams", "Midterm", "Final Exam"]) | sum(attribute="weight"))} %}
 <details style="margin-bottom: 10px; border: 1px solid #d8dee6; border-left: 5px solid #002E5D; border-radius: 4px; background-color: #ffffff;">
 <summary style="cursor: pointer; padding: 13px 15px; font-size: 1.06em; font-weight: bold; color: #002E5D; background-color: #eef2f7;"><h3 style="display: inline; margin: 0; padding: 0; font-size: inherit; color: inherit; font-weight: inherit;">Exams <span style="font-weight: normal; color: #5a6675;">&mdash; {{ exams_cat.weight }}% of grade</span></h3></summary>
 <div style="padding: 6px 20px 16px 20px;">
