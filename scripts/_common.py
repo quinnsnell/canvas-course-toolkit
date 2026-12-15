@@ -6,8 +6,10 @@ Course directory resolution (priority order):
   3. `./course-info/` next to the toolkit (backward-compat; empty/absent is fine)
 
 Credential split:
-  - CANVAS_TOKEN comes from `<course_dir>/.env` (git-ignored; one secret
-    per course). Legacy `.env` at the toolkit root is still honored.
+  - CANVAS_TOKEN comes from the first real token in: `<course_dir>/.env`
+    (a per-course override), then `<courses_root>/.env` (one token for all
+    of an instructor's courses, which is what install.sh writes), then
+    the legacy `.env` at the toolkit root.
   - CANVAS_HOST and CANVAS_COURSE come from `<course_dir>/class.yaml`
     (course.canvas.host and course.canvas.course_id).
   - Shell environment variables still override either source.
@@ -54,14 +56,65 @@ def class_yaml_path():
     return get_course_dir() / 'class.yaml'
 
 
+TOKEN_PLACEHOLDER = 'paste_your_token_here'
+DEFAULT_COURSES_ROOT = Path('~/classes')
+
+
+def courses_root():
+    """The folder holding every course (and the shared token).
+
+    $CANVAS_COURSES_ROOT if set. Otherwise, for a git checkout, the
+    folder above it (toolkit at ~/classes/canvas-course-toolkit means
+    courses in ~/classes); for an installed copy, ~/classes."""
+    env = os.environ.get('CANVAS_COURSES_ROOT')
+    if env:
+        return Path(env).expanduser().resolve()
+    if (ROOT / '.git').exists() or (ROOT / 'pyproject.toml').exists():
+        return ROOT.parent
+    return DEFAULT_COURSES_ROOT.expanduser().resolve()
+
+
+def shared_env_path():
+    """The instructor-wide token file: <courses_root>/.env."""
+    return courses_root() / '.env'
+
+
+def _token_in(path):
+    """The real CANVAS_TOKEN in a .env file, or None (missing file,
+    no line, empty, or the placeholder create_course_dir used to write)."""
+    try:
+        text = Path(path).read_text(encoding='utf-8')
+    except OSError:
+        return None
+    for raw in text.splitlines():
+        k, sep, v = raw.strip().partition('=')
+        if sep and k.strip() == 'CANVAS_TOKEN':
+            v = v.strip().strip('"\'')
+            if v and v != TOKEN_PLACEHOLDER:
+                return v
+    return None
+
+
+def env_candidates():
+    """.env files to read, most specific first."""
+    out = []
+    for cand in (get_course_dir() / '.env', shared_env_path(), ROOT / '.env'):
+        if cand not in out:
+            out.append(cand)
+    return out
+
+
 def env_path():
-    """Prefer <course_dir>/.env; fall back to toolkit-root .env for
-    legacy single-course setups where the token lived next to the
-    toolkit itself."""
-    cand = get_course_dir() / '.env'
-    if cand.exists():
-        return cand
-    return ROOT / '.env'
+    """The .env file the token comes from: the first candidate holding a
+    real token, else the shared one (where set_token.py writes)."""
+    for cand in env_candidates():
+        if _token_in(cand):
+            return cand
+    return shared_env_path()
+
+
+def has_token():
+    return any(_token_in(c) for c in env_candidates())
 
 
 def add_course_arg(parser, help='Path to the course directory (class.yaml, .env, pages/).'):
@@ -71,20 +124,24 @@ def add_course_arg(parser, help='Path to the course directory (class.yaml, .env,
 
 
 def _load_dotenv():
-    """Populate os.environ from the resolved .env (if present). Does not
-    overwrite variables already set in the shell."""
-    path = env_path()
-    if not path.exists():
-        return
-    for raw in path.read_text(encoding='utf-8').splitlines():
-        line = raw.strip()
-        if not line or line.startswith('#') or '=' not in line:
+    """Populate os.environ from the .env candidates (course, shared,
+    legacy). Never overwrites a variable already set in the shell, and a
+    more specific file wins over a less specific one. A placeholder
+    token is skipped, so a stub course .env can't hide the shared token."""
+    for path in env_candidates():
+        if not path.exists():
             continue
-        k, _, v = line.partition('=')
-        k, v = k.strip(), v.strip()
-        if len(v) >= 2 and v[0] == v[-1] and v[0] in ("'", '"'):
-            v = v[1:-1]
-        os.environ.setdefault(k, v)
+        for raw in path.read_text(encoding='utf-8').splitlines():
+            line = raw.strip()
+            if not line or line.startswith('#') or '=' not in line:
+                continue
+            k, _, v = line.partition('=')
+            k, v = k.strip(), v.strip()
+            if len(v) >= 2 and v[0] == v[-1] and v[0] in ("'", '"'):
+                v = v[1:-1]
+            if k == 'CANVAS_TOKEN' and (not v or v == TOKEN_PLACEHOLDER):
+                continue
+            os.environ.setdefault(k, v)
 
 
 _YAML_HOST_RE = re.compile(r'^\s+host:\s*["\']?([^"\'\s#]+)', re.M)
@@ -184,8 +241,9 @@ def load_env():
     missing = [n for n in ('CANVAS_TOKEN',) if not os.environ.get(n)]
     if missing:
         sys.exit(
-            f'Missing {", ".join(missing)}. Create {env_path()} and paste '
-            f'your Canvas access token, or export CANVAS_TOKEN.'
+            f'Missing {", ".join(missing)}. No Canvas token is saved yet. Run '
+            f'`canvas-toolkit token` in Terminal (or re-run the installer) to '
+            f'save one in {shared_env_path()}. Never paste it into a chat.'
         )
     if not os.environ.get('CANVAS_HOST') or not os.environ.get('CANVAS_COURSE'):
         sys.exit(
@@ -376,10 +434,12 @@ def resolve_class_time(cfg, class_time=None, class_tz=None):
 # ------------------------------------------------------------
 # Token file
 # ------------------------------------------------------------
-def write_token(course_dir, token):
-    """Set CANVAS_TOKEN in <course_dir>/.env at mode 600, keeping every
-    other line. Returns the .env path."""
-    path = Path(course_dir) / '.env'
+def write_token(folder, token):
+    """Set CANVAS_TOKEN in <folder>/.env at mode 600, keeping every
+    other line. `folder` is a course dir (per-course token) or the
+    courses root (shared token). Returns the .env path."""
+    path = Path(folder) / '.env'
+    path.parent.mkdir(parents=True, exist_ok=True)
     kept = []
     if path.exists():
         kept = [ln for ln in path.read_text(encoding='utf-8').splitlines()

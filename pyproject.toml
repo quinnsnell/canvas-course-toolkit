@@ -1,0 +1,49 @@
+# Lets uv (or pip) install the toolkit as a tool, with no clone or venv:
+#
+#   uv tool install git+https://github.com/quinnsnell/canvas-course-toolkit
+#
+# install.sh does this for you. The wheel keeps the repo's layout under
+# one folder, canvas_course_toolkit/, so canvas_mcp/server.py still finds
+# scripts/, templates/ and course-info.examples/ next to it.
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "canvas-course-toolkit"
+version = "1.0.0"
+description = "Run a Canvas course from class.yaml, through an MCP server for ChatGPT or Claude."
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.10"
+# Keep in step with requirements.txt. mcp stays on 1.x: see the note there.
+dependencies = [
+    "mcp[cli]>=1.30,<2",
+    "ruamel.yaml>=0.18,<1",
+    "jinja2>=3.1,<4",
+]
+
+[project.optional-dependencies]
+test = ["pytest>=8,<10"]
+
+[project.scripts]
+canvas-mcp = "canvas_course_toolkit.canvas_mcp.cli:serve"
+canvas-toolkit = "canvas_course_toolkit.canvas_mcp.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/quinnsnell/canvas-course-toolkit"
+
+[tool.hatch.build.targets.wheel]
+bypass-selection = true
+
+[tool.hatch.build.targets.wheel.force-include]
+"canvas_mcp" = "canvas_course_toolkit/canvas_mcp"
+"scripts" = "canvas_course_toolkit/scripts"
+"templates" = "canvas_course_toolkit/templates"
+"course-info.examples" = "canvas_course_toolkit/course-info.examples"
+
+[tool.hatch.build.targets.sdist]
+include = [
+    "canvas_mcp/", "scripts/", "templates/", "course-info.examples/",
+    "install.sh", "README.md", "LICENSE", "requirements.txt",
+]

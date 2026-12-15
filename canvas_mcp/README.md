@@ -75,7 +75,7 @@ path / `course_id` argument.
 
 | Tool | What it does | Side effects |
 |---|---|---|
-| `create_course_dir` | Copy a scrubbed example into a new course dir | writes locally |
+| `create_course_dir` | Copy a scrubbed example into a new course dir (`onboard_after_canvas_import` also does this when the folder is missing) | writes locally |
 | `set_canvas_token` | Write `CANVAS_TOKEN` to `<course_dir>/.env`. **Avoid:** the token passes through the chat. Use `scripts/set_token.py` in Terminal | writes locally |
 | `claude_desktop_mcp_entry` | JSON snippet for `claude_desktop_config.json` | none |
 | `chatgpt_desktop_mcp_entry` | TOML snippet for `~/.codex/config.toml` | none |
@@ -115,74 +115,68 @@ path / `course_id` argument.
 
 ## Install
 
-Dependencies (system Python 3.10+):
-
 ```bash
-python3 -m pip install --user -r requirements.txt
+/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/quinnsnell/canvas-course-toolkit/main/install.sh)"
 ```
 
-Each course directory's `.env` (`<course_dir>/.env`, mode 600) holds the
-token. `scripts/set_token.py` writes it for you:
+This installs uv and the toolkit (`uv tool install`, no clone or venv),
+saves your Canvas token once in `~/classes/.env` (mode 600), and adds
+the server to ChatGPT and/or Claude. From a clone, `./setup.sh` does the
+same in editable mode. Details: [`docs/TAKING-OVER-A-COURSE.md`](../docs/TAKING-OVER-A-COURSE.md).
 
-```
-CANVAS_TOKEN=your-canvas-personal-access-token
-```
+The token is read from `<course_dir>/.env` if that course has its own,
+else from `$CANVAS_COURSES_ROOT/.env`, shared by every course. Course id
+and host come from `<course_dir>/class.yaml`, not `.env`. (A legacy
+`.env` at the toolkit root is still read last.)
 
-Course id and host come from `<course_dir>/class.yaml`, not `.env`.
-(A legacy `.env` at the toolkit root is still read if a course has none.)
+## The server entry
 
-## Configure in Claude Desktop
-
-Edit `~/Library/Application Support/Claude/claude_desktop_config.json`
-(macOS) or `%APPDATA%\Claude\claude_desktop_config.json` (Windows) and
-add an `mcpServers` entry:
+`canvas-toolkit register chatgpt` or `canvas-toolkit register claude`
+writes it for you. By hand, for Claude Desktop
+(`~/Library/Application Support/Claude/claude_desktop_config.json` on
+macOS, `%APPDATA%\Claude\claude_desktop_config.json` on Windows):
 
 ```json
 {
   "mcpServers": {
     "canvas": {
-      "command": "python3",
-      "args": ["/Users/<you>/classes/canvas-course-toolkit/canvas_mcp/server.py"],
+      "command": "/Users/<you>/.local/bin/canvas-mcp",
+      "args": [],
       "env": { "CANVAS_COURSES_ROOT": "/Users/<you>/classes" }
     }
   }
 }
 ```
 
-Fully restart Claude Desktop (⌘Q, not just close the window — the
-config is read only at launch). One `canvas` entry drives every course
-it finds under `CANVAS_COURSES_ROOT` (`<sub>/canvas-data/class.yaml` or
-`<sub>/class.yaml`); prompt Claude with "Show me CS 270's assignment
-groups" and it passes `course="cs270"`.
+Then fully restart Claude Desktop (⌘Q, not just close the window).
 
-The older per-course setup still works: give an entry
-`"env": { "COURSE_DIR": "/Users/<you>/classes/cs270/canvas-data" }`
-and calls without `course=` fall back to that directory.
-
-## Configure in ChatGPT Desktop (macOS)
-
-ChatGPT Desktop uses Codex under the hood, which reads
-`~/.codex/config.toml` (shared with the Codex CLI and IDE extension).
-Create the file if it doesn't exist and append:
+For ChatGPT Desktop, which shares `~/.codex/config.toml` with the Codex
+CLI and IDE extension (or use **Settings → MCP servers → Add server**):
 
 ```toml
 [mcp_servers.canvas]
-command = "python3"
-args = ["/Users/<you>/classes/canvas-course-toolkit/canvas_mcp/server.py"]
+command = "/Users/<you>/.local/bin/canvas-mcp"
+args = []
 
 [mcp_servers.canvas.env]
 CANVAS_COURSES_ROOT = "/Users/<you>/classes"
 ```
 
-Start a new ChatGPT Desktop conversation — Codex watches
-`~/.codex/config.toml` and picks up new `[mcp_servers.*]` entries
-automatically, no app restart needed. Verify by asking: "What MCP
-tools do you have for the Canvas course toolkit?"
+Then start a new conversation. Verify by asking: "What MCP tools do you
+have for the Canvas course toolkit?"
 
-Both hosts can be registered at the same time, pointing at the same
-server. `claude_desktop_mcp_entry` and `chatgpt_desktop_mcp_entry`
-return a per-course (`COURSE_DIR`) snippet plus the config file path
-to paste it into.
+One `canvas` entry drives every course it finds under
+`CANVAS_COURSES_ROOT` (`<sub>/canvas-data/class.yaml` or
+`<sub>/class.yaml`); prompt "Show me CS 270's assignment groups" and it
+passes `course="cs270"`. Running from a git clone without installing,
+use your Python as the command and `<clone>/canvas_mcp/server.py` as the
+one argument.
+
+The older per-course setup still works: give an entry
+`"env": { "COURSE_DIR": "/Users/<you>/classes/cs270/canvas-data" }`
+and calls without `course=` fall back to that directory.
+`claude_desktop_mcp_entry` and `chatgpt_desktop_mcp_entry` return such a
+per-course snippet.
 
 ## Example prompts
 
