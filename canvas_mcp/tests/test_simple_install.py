@@ -6,8 +6,10 @@ Nothing here touches the network or the real home directory.
 """
 from __future__ import annotations
 
+import io
 import json
 import stat
+import urllib.error
 
 import pytest
 
@@ -75,6 +77,89 @@ def test_set_token_defaults_to_shared_file(root, monkeypatch):
     assert env.read_text() == "CANVAS_TOKEN=new-secret\n"
     assert stat.S_IMODE(env.stat().st_mode) == 0o600
     assert seen["host"] == set_token.DEFAULT_HOST
+
+
+def _paste(monkeypatch, *pasted):
+    """Answer the hidden token prompt with each of `pasted` in turn."""
+    answers = iter(pasted)
+    monkeypatch.setattr(set_token.getpass, "getpass", lambda prompt: next(answers))
+
+
+def _http_error(code):
+    return urllib.error.HTTPError("u", code, "no", {}, io.BytesIO())
+
+
+def test_paste_markers_are_removed(root, monkeypatch):
+    _paste(monkeypatch, "\x1b[200~1~abc\x1b[201~")
+    seen = []
+    monkeypatch.setattr(set_token, "whoami", lambda host, token: seen.append(token) or "Jane")
+    set_token.main([])
+    assert seen == ["1~abc"]
+    assert (root / ".env").read_text() == "CANVAS_TOKEN=1~abc\n"
+
+
+@pytest.mark.parametrize("pasted", ["1~a\x1b[Dbc", "1~abc\x7f", "\x001~abc", "1~a\u200bbc"])
+def test_hidden_characters_are_refused(root, monkeypatch, capsys, pasted):
+    _paste(monkeypatch, pasted)
+    monkeypatch.setattr(set_token, "whoami", lambda *a: pytest.fail("sent to Canvas"))
+    with pytest.raises(SystemExit, match="paste it again") as e:
+        set_token.main([])
+    assert pasted not in str(e.value) + capsys.readouterr().out
+    assert not (root / ".env").exists()
+
+
+@pytest.mark.parametrize("code", [400, 401, 403, 404, 500, 503])
+def test_any_http_error_writes_nothing(root, monkeypatch, code):
+    _common.write_token(root, "OLD")
+    _paste(monkeypatch, "1~abc")
+
+    def refuse(host, token):
+        raise _http_error(code)
+    monkeypatch.setattr(set_token, "whoami", refuse)
+    with pytest.raises(SystemExit, match=str(code)):
+        set_token.main([])
+    assert (root / ".env").read_text() == "CANVAS_TOKEN=OLD\n"
+
+
+def test_answer_that_is_not_canvas_writes_nothing(root, monkeypatch):
+    _paste(monkeypatch, "1~abc")
+    monkeypatch.setattr(set_token, "whoami", lambda host, token: json.loads("<html>"))
+    with pytest.raises(SystemExit, match="Canvas address"):
+        set_token.main([])
+    assert not (root / ".env").exists()
+
+
+def test_unreachable_canvas_still_saves(root, monkeypatch, capsys):
+    _paste(monkeypatch, "1~abc")
+
+    def offline(host, token):
+        raise urllib.error.URLError("offline")
+    monkeypatch.setattr(set_token, "whoami", offline)
+    set_token.main([])
+    assert "saving it anyway" in capsys.readouterr().out
+    assert (root / ".env").read_text() == "CANVAS_TOKEN=1~abc\n"
+
+
+def _canvas_accepting(monkeypatch, good):
+    def whoami(host, token):
+        if token != good:
+            raise _http_error(400)
+        return "Jane"
+    monkeypatch.setattr(set_token, "whoami", whoami)
+
+
+def test_setup_asks_again_after_refused_tokens(root, monkeypatch):
+    _canvas_accepting(monkeypatch, "1~good")
+    _paste(monkeypatch, "1~bad", "1~a\x7f", "1~good")
+    assert cli.save_token(root, "h.example") is True
+    assert (root / ".env").read_text() == "CANVAS_TOKEN=1~good\n"
+
+
+def test_setup_gives_up_after_three_refused_tokens(root, monkeypatch):
+    _canvas_accepting(monkeypatch, "1~good")
+    _paste(monkeypatch, "1~bad", "1~bad", "1~bad", "1~good")
+    assert cli.save_token(root, "h.example") is False
+    assert not (root / ".env").exists()
 
 
 # --------------------------------------------- onboarding makes the folder
