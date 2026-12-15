@@ -142,24 +142,46 @@ def _static_sources(course_slug=None):
                     yield p.name, p
 
 
-def copy_static(out_dir, only=None, course_id=None, course_slug=None):
+def instructor_link_pages(cfg):
+    """Static pages that carry the instructor's own links (Discord, TA
+    hours). A Canvas import brings the PREVIOUS instructor's copy of
+    these, so onboarding has to push them again."""
+    slug = ((cfg.get("course") or {}).get("code") or "").lower().replace(" ", "") or None
+    return [
+        name for name, src in _static_sources(course_slug=slug)
+        if any(t in src.read_text(encoding="utf-8")
+               for t in ("{{DISCORD_INVITE_URL}}", "{{TA_HOURS_URL}}"))
+    ]
+
+
+def copy_static(out_dir, only=None, course_id=None, course_slug=None, discord=None):
     """Copy every hand-authored page into out_dir. Reads from the active
     <course>/pages-src/ first, then from
     course-info.examples/<course_slug>/pages-src/ for any file not in
-    the active directory. Substitutes {{COURSE_ID}} with the course's
-    Canvas id so static pages are portable across course shells.
+    the active directory. Static pages stay portable across courses by
+    using these tokens, filled in from class.yaml:
+      {{COURSE_ID}}            course.canvas.course_id
+      {{DISCORD_INVITE_URL}}   discord.invite_url
+      {{TA_HOURS_URL}}         discord.ta_hours.spreadsheet_url
+    An unset link becomes REPLACE_ME, which push_to_canvas.py refuses to
+    push, so a dead button can't reach students.
     """
+    discord = discord or {}
+    tokens = {
+        "{{DISCORD_INVITE_URL}}": discord.get("invite_url") or "REPLACE_ME",
+        "{{TA_HOURS_URL}}": (discord.get("ta_hours") or {}).get("spreadsheet_url") or "REPLACE_ME",
+    }
+    if course_id is not None:
+        tokens["{{COURSE_ID}}"] = str(course_id)
     out = []
     for name, src in _static_sources(course_slug=course_slug):
         if only and name != only:
             continue
         dest = out_dir / name
-        if course_id is not None:
-            text = src.read_text(encoding="utf-8")
-            text = text.replace("{{COURSE_ID}}", str(course_id))
-            dest.write_text(text, encoding="utf-8")
-        else:
-            shutil.copy2(src, dest)
+        text = src.read_text(encoding="utf-8")
+        for token, value in tokens.items():
+            text = text.replace(token, value)
+        dest.write_text(text, encoding="utf-8")
         out.append((dest, dest.stat().st_size))
     return out
 
@@ -280,7 +302,8 @@ def main():
 
     produced = []
     produced += render_structural_with_post(env, context, args.out, only=args.only)
-    produced += copy_static(args.out, only=args.only, course_id=cid, course_slug=course_slug)
+    produced += copy_static(args.out, only=args.only, course_id=cid, course_slug=course_slug,
+                            discord=context.get("discord"))
 
     if not args.check:
         print(f"Rendered {len(produced)} page(s) to {args.out}:")

@@ -43,7 +43,8 @@ def fix_double_encoded_entities(data):
     return DOUBLE_ENCODED_ENTITY.sub(rb"&\1;", data)
 
 from push_to_canvas import HERE, ROOT, canvas_request
-from _common import load_env, add_course_arg, set_course_dir
+from _common import (load_env, add_course_arg, set_course_dir, class_yaml_path,
+                     resolve_class_time)
 
 # Where the Learning Suite cartridge was unzipped. Set from --export-root at
 # runtime. Default assumes the archive sits outside the repo:
@@ -454,12 +455,14 @@ def main():
              "Ignored if --unlock-at or --lock-at is set explicitly."
     )
     parser.add_argument(
-        "--class-time", default="12:30-15:30", metavar="HH:MM-HH:MM",
-        help="Class time window used with --auto-schedule. Default 12:30-15:30."
+        "--class-time", metavar="HH:MM-HH:MM",
+        help="Class time window used with --auto-schedule. "
+             "Default: course.class_time in class.yaml."
     )
     parser.add_argument(
-        "--class-tz", default="America/Denver", metavar="TZ",
-        help="Timezone for the class-time window. Default America/Denver."
+        "--class-tz", metavar="TZ",
+        help="Timezone for the class-time window. Default: course.class_tz "
+             "in class.yaml, else America/Denver."
     )
     parser.add_argument(
         "--export-root", metavar="PATH", default=None,
@@ -489,6 +492,13 @@ def main():
 
     set_course_dir(args.course)
     host, course_id, token = load_env()
+
+    from ruamel.yaml import YAML
+    cfg = YAML(typ="safe").load(class_yaml_path().read_text(encoding="utf-8"))
+    args.class_time, args.class_tz = resolve_class_time(cfg, args.class_time, args.class_tz)
+    if args.auto_schedule and not (args.unlock_at or args.lock_at) and not args.class_time:
+        sys.exit("--auto-schedule needs your class time. Pass --class-time HH:MM-HH:MM, "
+                 "or set course.class_time in class.yaml.")
 
     if args.all:
         quizzes = [

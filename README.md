@@ -63,10 +63,14 @@ code changes merge.
 
 ## I'm a new instructor adopting this toolkit
 
-Most of the setup happens through conversation with the MCP server.
-The bare-bones bootstrap is just four commands; everything else —
-creating the course directory, writing your Canvas token, filling in
-class.yaml — is an MCP tool call.
+**Taking over a course that already uses this toolkit?** Follow
+[`docs/TAKING-OVER-A-COURSE.md`](docs/TAKING-OVER-A-COURSE.md) instead;
+it is the same setup in order, for that case.
+
+Most of the setup happens through conversation with the MCP server:
+creating the course directory and filling in class.yaml are MCP tool
+calls. Your Canvas token is the exception. You save it yourself in
+Terminal, so it never passes through an AI chat.
 
 ### 1. Clone + install
 
@@ -135,6 +139,16 @@ In Canvas: **Account → Settings → + New Access Token** (under "Approved
 Integrations"). Short expiry (one semester) is fine. Copy the token
 immediately — Canvas will not show it again.
 
+Don't paste it into a chat: it carries all of your Canvas access. Once
+the course directory exists (step 4), save it in Terminal:
+
+```bash
+python3 scripts/set_token.py --course ~/classes/cs574/canvas-data
+```
+
+The script hides what you paste, checks it with Canvas, and writes
+`<course>/.env` at mode 600.
+
 ### 4. One conversation for everything else
 
 Open your AI host (Claude Desktop or ChatGPT Desktop) and prompt:
@@ -142,13 +156,13 @@ Open your AI host (Claude Desktop or ChatGPT Desktop) and prompt:
 > **New course from the example:**
 >
 > "Create a new course directory at `~/classes/cs574/canvas-data` from
-> the cs270 example. Here's my Canvas token: `xxx`. Course id is
-> `40584`. I'm Jane Smith `<jsmith@byu.edu>`. Generate the MCP entry I
+> the cs270 example. Course id is `40584`. I'm Jane Smith
+> `<jsmith@byu.edu>`. Class meets 09:30-10:45. Generate the MCP entry I
 > need to re-register the server with that course."
 
 The agent calls, with your approval:
 1. `create_course_dir(dest=..., from_example='cs270')` — mkdir, copy example, chmod stub `.env`
-2. `set_canvas_token(token=..., course_dir=...)` — writes `.env` at mode 600
+2. *(you, in Terminal)* `python3 scripts/set_token.py --course <dir>`, as in step 3
 3. Pick the one that matches your host:
    - `claude_desktop_mcp_entry(server_name=..., course_dir=...)` — returns a JSON snippet for `claude_desktop_config.json`
    - `chatgpt_desktop_mcp_entry(server_name=..., course_dir=...)` — returns a TOML snippet for `~/.codex/config.toml`
@@ -160,19 +174,23 @@ now operates on that course. Then continue filling in details:
 4. `set_canvas(course_id=..., host=...)`
 5. `set_instructor(name=..., email=...)`
 6. `import_from_canvas` — pulls course title, assignment-group weights, every assignment's id, and the list of Canvas pages into class.yaml. Additive; `overwrite=True` to replace differing values.
-7. `add_lab`, `set_grading_breakdown`, `set_course`, etc. — fill in the fields Canvas doesn't carry.
+7. `set_course(class_time="09:30-10:45")` — when your class meets. In-class quizzes use it; the toolkit asks rather than assuming one.
+8. `add_lab`, `set_grading_breakdown`, etc. — fill in the fields Canvas doesn't carry.
+9. `health_check` — must show no errors. Pages that still contain `REPLACE_ME` or a link to assignment 0 can't be pushed.
 
 > **Taking over the same course (Canvas Export → Import) from a previous instructor:**
 >
-> "I just imported CS 270 from Quinn for Winter 2027. New course id
-> 45678. I'm Peter Killian `<pkillian@byu.edu>`. Onboard me."
+> "I just imported CS 270 for Winter 2027. New course id 45678. I'm
+> Jane Smith `<jsmith@byu.edu>`. Onboard me, dry run first."
 
 The agent calls `onboard_after_canvas_import`, which chains: fork
 class.yaml to the new term / course id / instructor → `map_assignment_ids`
-→ `render_pages` → push this course's structural pages (the ones listed
-in `pages.structural`, or home + syllabus by default) → `health_check`.
-The course directory and token must already exist (`create_course_dir`,
-`set_canvas_token`).
+→ `render_pages` → placeholder check → push this course's structural
+pages (the ones listed in `pages.structural`, or home + syllabus by
+default) plus any page carrying the previous instructor's Discord or
+TA-hours links → `health_check`. It stops before the push if anything is
+still a placeholder. The course directory and token must already exist
+(`create_course_dir`, `scripts/set_token.py`).
 
 > **Starting from a Canvas course that already has content (copied from a previous semester):**
 >
@@ -196,7 +214,7 @@ entry's `COURSE_DIR`.
 ### Troubleshooting
 
 - **`401 Unauthorized`** — token wrong, expired, or missing. Regenerate
-  in Canvas and re-run `set_canvas_token`.
+  in Canvas and re-run `scripts/set_token.py` in Terminal.
 - **`404 Not Found` on the course** — wrong `course_id`. Re-run
   `set_canvas(course_id=<correct>)`.
 - **Host doesn't see the tools** — check the path in the host's config
@@ -240,6 +258,7 @@ canvas-course-toolkit/
 │   ├── render.py                         class.yaml + templates → pages/
 │   ├── push_to_canvas.py                 <course>/pages/ → Canvas
 │   ├── push_quiz_to_canvas.py            Learning Suite quiz cartridge importer
+│   ├── set_token.py                      save your Canvas token, outside any chat
 │   ├── fetch_page.py                     pull live page body
 │   ├── upload_file.py                    upload a file to Canvas Files
 │   ├── list_assignments.py               list assignments grouped by category
@@ -249,6 +268,9 @@ canvas-course-toolkit/
 │   ├── plot_exam_histogram.py            histogram of scores
 │   ├── at_risk_report.py                 flag struggling students
 │   └── sync_example.py                   copy your live course → scrubbed example
+│
+├── docs/
+│   └── TAKING-OVER-A-COURSE.md           walkthrough for a course's next instructor
 │
 ├── canvas_mcp/                       THE MCP SERVER — tools for AI agents
 │   ├── server.py                         stdio transport; course via COURSE_DIR
@@ -308,13 +330,11 @@ Learning Suite quiz import, is in [`OPERATIONS.md`](OPERATIONS.md).
 
 ## Adapting the pages for another course
 
-Start from `templates/`, not from `pages/`. `pages/canvas-*.html` are
-CS 270's live page sources; they're kept as a working example of what
-the design system looks like filled in. The reusable scaffold is in
-`templates/`:
+Start from `templates/`. For a filled-in example of the design system,
+look at `course-info.examples/cs270/pages-src/`.
 
 1. Read [`templates/NEW-COURSE.md`](templates/NEW-COURSE.md) — the
-   step-by-step recipe for setting up a new course end-to-end.
+   how a course fits together and how to add pages.
 2. Browse [`templates/DESIGN-SYSTEM.md`](templates/DESIGN-SYSTEM.md)
    for the palette and accessibility rules.
 3. See [`templates/COMPONENTS.md`](templates/COMPONENTS.md) for the
@@ -356,9 +376,9 @@ Several scripts read student identifiers and grades. Guidance:
 ## Troubleshooting
 
 **`401 Unauthorized`** — token is wrong, expired, or revoked. Create a
-new one and update `.env`.
+new one and run `scripts/set_token.py --course <dir>` in Terminal.
 
-**`404 Not Found` on the course** — wrong `CANVAS_COURSE`, or the token
+**`404 Not Found` on the course** — wrong `course_id` in class.yaml, or the token
 owner is not enrolled in that course with edit permission.
 
 **Network error** — some sandboxed environments block

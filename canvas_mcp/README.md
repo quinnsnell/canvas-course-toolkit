@@ -2,9 +2,10 @@
 
 Exposes the toolkit's Canvas + class.yaml operations as MCP tools so an
 agent (Claude Desktop, ChatGPT Desktop, any MCP client) can manage
-a course through conversation. **All data stays on your machine** —
-stdio transport, no network between agent and tool, student PII never
-leaves your laptop unless you explicitly paste it into chat.
+a course through conversation. The server runs on your machine over
+stdio, and files stay there. But **whatever a tool returns becomes part
+of the chat and goes to the AI provider**, so tools that touch student
+data return totals, not names, unless asked.
 
 ## Tool catalog (35 tools)
 
@@ -20,7 +21,7 @@ path / `course_id` argument.
 |---|---|---|
 | `read_class_yaml` | Return the full class.yaml as a dict | none |
 | `render_pages` | Run `scripts/render.py` to rebuild `<course>/pages/` | writes locally |
-| `push_pages` | Push rendered pages to Canvas | **requires `confirm=True`**; DRY-RUN by default |
+| `push_pages` | Push rendered pages to Canvas | **requires `confirm=True`**; DRY-RUN by default; refuses pages with placeholders |
 | `list_assignments` | Every Canvas assignment with id, group, due, published | read-only |
 | `list_assignment_groups` | Groups + weights + assignment counts | read-only |
 | `fetch_page` | Current body of a Canvas page or syllabus | read-only |
@@ -32,12 +33,12 @@ path / `course_id` argument.
 | Tool | What it does | Side effects |
 |---|---|---|
 | `set_instructor` | Update instructor name/email/meeting note | dry-run → confirm |
-| `set_course` | Update code/title/term/tagline | dry-run → confirm |
+| `set_course` | Update code/title/term/tagline/class_time/class_tz | dry-run → confirm |
 | `set_canvas` | Update Canvas host and/or course_id (per-semester swap) | dry-run → confirm |
 | `set_grading_breakdown` | Replace grading.categories; refuses if weights ≠ 100 | dry-run → confirm |
 | `set_canvas_assignment_id` | Update one symbolic→id mapping | dry-run → confirm |
 | `add_lab` / `remove_lab` | Manage labs.items list | dry-run → confirm |
-| `create_in_class_quiz` | Create Canvas quiz w/ course conventions | Canvas side; **confirm required** |
+| `create_in_class_quiz` | Create Canvas quiz w/ course conventions, open during `course.class_time`; asks if no class time is set | Canvas side; **confirm required** |
 | `audit_canvas_vs_yaml` | 3-way drift check: groups, ids, grading | read-only |
 
 ### Phase 2C — course-building workflows
@@ -46,9 +47,9 @@ path / `course_id` argument.
 |---|---|---|
 | `start_new_course` | Reset class.yaml for a NEW course | **destructive**; refuses to overwrite non-stub unless `force=True` + `confirm=True` |
 | `fork_course_for_new_semester` | Swap term + course_id + optional instructor + Discord | dry-run → confirm |
-| `health_check` | Comprehensive readiness audit (6 categories of checks) | read-only |
+| `health_check` | Comprehensive readiness audit; unfilled placeholders are errors, a missing class time is a warning | read-only |
 | `import_from_canvas` | Pull title, group weights, assignment ids and pages from live Canvas into class.yaml | dry-run → confirm; additive unless `overwrite=True` |
-| `onboard_after_canvas_import` | fork → map ids → render → push this course's structural pages (from `pages.structural`) → health check | dry-run → confirm |
+| `onboard_after_canvas_import` | fork → map ids → render → placeholder check (stops here if any) → push structural pages (from `pages.structural`) and pages with the previous instructor's links → health check | dry-run → confirm |
 
 ### Course registry, Canvas writes, scheduling
 
@@ -75,7 +76,7 @@ path / `course_id` argument.
 | Tool | What it does | Side effects |
 |---|---|---|
 | `create_course_dir` | Copy a scrubbed example into a new course dir | writes locally |
-| `set_canvas_token` | Write `CANVAS_TOKEN` to `<course_dir>/.env` (mode 600) | writes locally |
+| `set_canvas_token` | Write `CANVAS_TOKEN` to `<course_dir>/.env`. **Avoid:** the token passes through the chat. Use `scripts/set_token.py` in Terminal | writes locally |
 | `claude_desktop_mcp_entry` | JSON snippet for `claude_desktop_config.json` | none |
 | `chatgpt_desktop_mcp_entry` | TOML snippet for `~/.codex/config.toml` | none |
 
@@ -84,6 +85,19 @@ path / `course_id` argument.
 - **Destructive tools default to dry-run.** `push_pages` and
   `map_assignment_ids` return the proposed action; you have to pass
   `confirm=True` to actually execute.
+- **Students never see placeholders.** `push_pages`, `set_course_home`,
+  `onboard_after_canvas_import` and `scripts/push_to_canvas.py` refuse
+  any page containing `REPLACE_ME`, `/courses/0` or `/assignments/0`.
+  There is no override: fill in `class.yaml` and re-render.
+  `health_check` lists every one, with the fix.
+- **The token stays out of the chat.** `python3 scripts/set_token.py
+  --course <dir>` asks for it in Terminal without showing it, checks it
+  with Canvas, and writes `.env` at mode 600.
+- **Class time is asked for, never assumed.** Store it once as
+  `course.class_time` (`"HH:MM-HH:MM"`, 24-hour; `class_tz` defaults to
+  `America/Denver`) with `set_course`. `create_in_class_quiz` uses it
+  unless given its own `class_time`, and returns an error telling the
+  agent to ask when there is neither.
 - **PII is opt-in.** `at_risk_report` returns only aggregate counts
   (`active_students`, `past_due_labs`, flag totals) unless you pass
   `include_names=True`.
@@ -104,10 +118,11 @@ path / `course_id` argument.
 Dependencies (system Python 3.10+):
 
 ```bash
-python3 -m pip install --user "mcp[cli]" ruamel.yaml jinja2
+python3 -m pip install --user -r requirements.txt
 ```
 
-Each course directory's `.env` (`<course_dir>/.env`, mode 600) must have:
+Each course directory's `.env` (`<course_dir>/.env`, mode 600) holds the
+token. `scripts/set_token.py` writes it for you:
 
 ```
 CANVAS_TOKEN=your-canvas-personal-access-token

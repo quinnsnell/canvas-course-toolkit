@@ -10,9 +10,11 @@ Required environment variables:
   CANVAS_COURSE   numeric course id (from the course URL)
   CANVAS_TOKEN    personal access token (Account → Settings)
 
-These can be exported in the shell or placed in a .env file next to
-this script (see .env.example). Values already in the environment take
-precedence over the .env file.
+The token lives in <course>/.env (see set_token.py); the host and course
+id come from <course>/class.yaml.
+
+Refuses to push a page that still has a placeholder in it (REPLACE_ME,
+or a link to course/assignment 0). Fix class.yaml and re-render.
 
 See README.md for full setup.
 """
@@ -25,7 +27,8 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from _common import load_env, add_course_arg, set_course_dir, get_course_dir
+from _common import (load_env, add_course_arg, set_course_dir, get_course_dir,
+                     scan_page_placeholders, format_placeholders)
 
 # filename -> (Canvas page title, Canvas page URL slug)
 # Slugs must match what Canvas generates from the title (lowercase, dashes).
@@ -89,6 +92,15 @@ def _pages_from_yaml():
             filename, title, slug = entry_m.group(1), entry_m.group(2), entry_m.group(3)
             out[filename] = (title, slug)
     return out
+
+
+def files_to_push(only=None):
+    """(filenames, pages_map) for a push. class.yaml's pages.canvas_slugs
+    (if any) is merged over the built-in PAGES dict, so a course can
+    declare its own filename -> (title, slug) entries."""
+    pages_map = dict(PAGES)
+    pages_map.update(_pages_from_yaml())
+    return ([only] if only else list(pages_map)), pages_map
 
 
 def canvas_request(method, host, token, path, body=None):
@@ -168,24 +180,28 @@ def main():
     host, course_id, token = load_env()
     pages_dir = get_course_dir() / "pages"
 
-    # Merge class.yaml's pages.canvas_slugs (if any) over the built-in
-    # PAGES dict. This lets a course declare its own filename -> (title,
-    # slug) entries without editing this script.
-    pages_map = dict(PAGES)
-    pages_map.update(_pages_from_yaml())
+    files, pages_map = files_to_push(args.only)
+    if args.only and args.only not in pages_map:
+        sys.exit(
+            f"Unknown file: {args.only}\n"
+            f"Known files: {', '.join(pages_map)}\n"
+            f"(Add new entries under pages.canvas_slugs in class.yaml.)"
+        )
+
+    # Checked before anything is sent, so a bad page never leaves a
+    # half-finished push behind.
+    if course_id == "0":
+        sys.exit("BLOCKED: course.canvas.course_id in class.yaml is 0. "
+                 "Set it to the number in your Canvas course URL.")
+    hits = scan_page_placeholders(pages_dir, files)
+    if hits:
+        sys.exit(
+            "BLOCKED: nothing was pushed. Students would see these placeholders:\n"
+            f"{format_placeholders(hits)}\n"
+            "Fill in the matching values in class.yaml, run render.py, and try again."
+        )
 
     verify(host, token, course_id)
-
-    if args.only:
-        if args.only not in pages_map:
-            sys.exit(
-                f"Unknown file: {args.only}\n"
-                f"Known files: {', '.join(pages_map)}\n"
-                f"(Add new entries under pages.canvas_slugs in class.yaml.)"
-            )
-        files = [args.only]
-    else:
-        files = list(pages_map)
 
     for filename in files:
         title, slug = pages_map[filename]
