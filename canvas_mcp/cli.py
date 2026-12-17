@@ -6,6 +6,8 @@
                              and the server entry in ChatGPT and/or Claude
   canvas-toolkit token       save (or replace) your Canvas token
   canvas-toolkit register    add or update the server entry in an app
+  canvas-toolkit check       check that ChatGPT and Claude can start the
+                             server and see its tools
   canvas-toolkit run NAME    run scripts/NAME.py (e.g. at_risk_report)
 
 install.sh installs the toolkit with uv and then runs `canvas-toolkit
@@ -19,7 +21,9 @@ import os
 import platform
 import re
 import shutil
+import subprocess
 import sys
+import threading
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -72,12 +76,21 @@ def codex_config_path() -> Path:
     return (Path(home).expanduser() if home else Path.home() / ".codex") / "config.toml"
 
 
+def _app_dirs() -> list[Path]:
+    """Where macOS apps live: /Applications and ~/Applications (where an
+    app lands when it's installed without an admin password)."""
+    return [Path("/Applications"), Path.home() / "Applications"]
+
+
+def _has_app(*names: str) -> bool:
+    return any((d / n).exists() for d in _app_dirs() for n in names)
+
+
 def detect_apps() -> dict[str, bool]:
-    apps = Path("/Applications")
     return {
         "chatgpt": codex_config_path().parent.is_dir()
-                   or (apps / "ChatGPT.app").exists() or (apps / "Codex.app").exists(),
-        "claude": claude_config_path().parent.is_dir() or (apps / "Claude.app").exists(),
+                   or _has_app("ChatGPT.app", "Codex.app"),
+        "claude": claude_config_path().parent.is_dir() or _has_app("Claude.app"),
     }
 
 
@@ -169,8 +182,10 @@ def register_chatgpt(root: Path, name: str = SERVER_NAME) -> str:
 
 
 REGISTER = {"chatgpt": register_chatgpt, "claude": register_claude}
+LABEL = {"chatgpt": "ChatGPT", "claude": "Claude"}
 RELOAD = {
-    "chatgpt": "ChatGPT: start a new chat (if the tools don't show, quit and reopen the app).",
+    "chatgpt": ("ChatGPT: quit it fully (⌘Q) and reopen it, then start a new chat. "
+                "Settings → MCP servers should list 'canvas'."),
     "claude": "Claude: quit it fully (⌘Q, not just the window) and reopen it.",
 }
 
@@ -240,22 +255,29 @@ def cmd_setup(a) -> int:
         print()
 
     found = detect_apps()
-    apps = a.apps.split(",") if a.apps else [k for k, v in found.items() if v]
-    if not a.apps and not apps:
-        print("Didn't find ChatGPT or Claude on this computer.")
+    if a.apps:
+        apps = [x.strip() for x in a.apps.split(",") if x.strip()]
+    else:
+        # Ask about both apps every time. Detection can miss an app (one
+        # opened for the first time after setup, or kept somewhere else),
+        # and a missed app used to be skipped without a word.
         apps = [k for k in ("chatgpt", "claude")
-                if yes(f"Set up {'ChatGPT' if k == 'chatgpt' else 'Claude'} anyway?", False)]
+                if yes(f"Connect the toolkit to {LABEL[k]}?"
+                       + ("" if found[k] else " (didn't find it on this computer)"),
+                       found[k])]
     done = []
     for app in apps:
-        label = "ChatGPT" if app == "chatgpt" else "Claude"
-        if not a.apps and not yes(f"Connect the toolkit to {label}?"):
-            continue
         try:
             print("  " + REGISTER[app](root))
             done.append(app)
         except SystemExit as e:
             print(f"  {e}")
 
+    if done:
+        print("\nChecking that the apps can start the server…")
+        if not check_apps(done):
+            print("\nSetup finished, but fix the problem above first. "
+                  "`canvas-toolkit check` runs this check again.")
     print("\nDone. Next:")
     for app in done:
         print("  • " + RELOAD[app])
@@ -264,6 +286,209 @@ def cmd_setup(a) -> int:
     print("  Full guide: https://github.com/quinnsnell/canvas-course-toolkit/blob/main/"
           "docs/TAKING-OVER-A-COURSE.md\n")
     return 0
+
+
+# ------------------------------------------------------------------ check
+
+def _read_config(app: str) -> dict | None:
+    """The app's config as a dict, or None when the file is missing."""
+    path = codex_config_path() if app == "chatgpt" else claude_config_path()
+    if not path.exists():
+        return None
+    text = path.read_text(encoding="utf-8")
+    if app == "claude":
+        return json.loads(text) if text.strip() else {}
+    try:
+        import tomllib
+    except ModuleNotFoundError:  # Python 3.10: good enough to find our entry
+        return _scrape_toml_entry(text)
+    return tomllib.loads(text)
+
+
+def _scrape_toml_entry(text: str) -> dict:
+    out: dict = {}
+    m = re.search(r"^\[mcp_servers\.%s\]\s*$(.*?)(?=^\[(?!mcp_servers\.%s\.env\]))"
+                  % (SERVER_NAME, SERVER_NAME), text + "\n[", re.M | re.S)
+    if m:
+        entry: dict = {}
+        cm = re.search(r'^command\s*=\s*(".*")\s*$', m.group(1), re.M)
+        if cm:
+            entry["command"] = json.loads(cm.group(1))
+        out = {"mcp_servers": {SERVER_NAME: entry}}
+    return out
+
+
+def config_entry(app: str) -> dict | None:
+    data = _read_config(app) or {}
+    key = "mcp_servers" if app == "chatgpt" else "mcpServers"
+    return (data.get(key) or {}).get(SERVER_NAME)
+
+
+# A Mac app starts the server with a bare PATH, not your terminal's, so
+# probe it that way: a command that only works from your shell fails here.
+GUI_PATH = "/usr/bin:/bin:/usr/sbin:/sbin"
+
+
+def probe_server(command: str, args: list[str], env: dict[str, str] | None = None,
+                 timeout: float = 30.0) -> tuple[bool, str]:
+    """Start the server the way an app does and ask for its tools.
+    Returns (ok, detail): the number of tools, or what went wrong."""
+    run_env = {"HOME": str(Path.home()), "PATH": GUI_PATH}
+    run_env.update(env or {})
+    try:
+        proc = subprocess.Popen([command, *args], stdin=subprocess.PIPE,
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                env=run_env, text=True)
+    except OSError as e:
+        return False, f"couldn't start {command}: {e.strerror or e}"
+
+    replies: dict[int, dict] = {}
+    got = threading.Event()
+
+    def reader() -> None:
+        for line in proc.stdout:  # type: ignore[union-attr]
+            try:
+                msg = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(msg, dict) and msg.get("id") in (1, 2):
+                replies[msg["id"]] = msg
+                if 2 in replies:
+                    got.set()
+        got.set()
+
+    threading.Thread(target=reader, daemon=True).start()
+
+    def send(obj: dict) -> None:
+        proc.stdin.write(json.dumps(obj) + "\n")  # type: ignore[union-attr]
+        proc.stdin.flush()  # type: ignore[union-attr]
+
+    try:
+        send({"jsonrpc": "2.0", "id": 1, "method": "initialize",
+              "params": {"protocolVersion": "2025-06-18", "capabilities": {},
+                         "clientInfo": {"name": "canvas-toolkit-check", "version": "1"}}})
+        send({"jsonrpc": "2.0", "method": "notifications/initialized"})
+        send({"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}})
+        got.wait(timeout)
+    except (BrokenPipeError, OSError):
+        pass
+    finally:
+        try:
+            proc.kill()
+        except OSError:
+            pass
+        _, err = proc.communicate()
+
+    tools = (replies.get(2) or {}).get("result", {}).get("tools")
+    if tools:
+        return True, f"{len(tools)} tools"
+    last = (err or "").strip().splitlines()[-3:]
+    why = " / ".join(last) if last else (
+        "no answer in time" if proc.returncode in (None, -9) else f"exited ({proc.returncode})")
+    return False, f"the server didn't list its tools: {why}"
+
+
+def managed_mcp_rules() -> list[tuple[str, str]]:
+    """IT rules (Codex requirements) that limit ChatGPT's MCP servers:
+    (where, problem). Empty when nothing local blocks `canvas`."""
+    sources: list[tuple[str, str]] = []
+    sys_file = Path("/etc/codex/requirements.toml")
+    if sys_file.is_file():
+        try:
+            sources.append((str(sys_file), sys_file.read_text(encoding="utf-8")))
+        except OSError:
+            pass
+    if platform.system() == "Darwin":
+        import base64
+        try:
+            b64 = subprocess.run(["defaults", "read", "com.openai.codex",
+                                  "requirements_toml_base64"], capture_output=True,
+                                 text=True, timeout=5).stdout.strip()
+            if b64:
+                sources.append(("your Mac's managed settings (com.openai.codex)",
+                                base64.b64decode(b64).decode("utf-8", "replace")))
+        except (OSError, subprocess.SubprocessError, ValueError):
+            pass
+    try:
+        import tomllib
+    except ModuleNotFoundError:
+        tomllib = None
+    problems = []
+    for where, text in sources:
+        if tomllib is None:
+            if re.search(r"^\s*\[?mcp_servers", text, re.M):
+                problems.append((where, "limits which MCP servers ChatGPT may run"))
+            continue
+        try:
+            rules = tomllib.loads(text)
+        except Exception:  # noqa: BLE001
+            continue
+        if "mcp_servers" not in rules:
+            continue
+        allowed = rules["mcp_servers"] or {}
+        if SERVER_NAME not in allowed:
+            problems.append((where, f"allows only these MCP servers: "
+                                    f"{', '.join(allowed) or 'none'}"))
+    return problems
+
+
+def check_apps(apps: list[str]) -> bool:
+    ok_all = True
+    for app in apps:
+        label = LABEL[app]
+        path = codex_config_path() if app == "chatgpt" else claude_config_path()
+        try:
+            entry = config_entry(app)
+        except Exception as e:  # noqa: BLE001
+            print(f"  ✗ {label}: can't read {path} ({e})")
+            ok_all = False
+            continue
+        if not entry:
+            print(f"  ✗ {label}: no '{SERVER_NAME}' entry in {path}. "
+                  f"Run: canvas-toolkit register {app}")
+            ok_all = False
+            continue
+        command = entry.get("command", "")
+        args = list(entry.get("args") or [])
+        ok, detail = probe_server(command, args, dict(entry.get("env") or {}))
+        if ok:
+            print(f"  ✓ {label}: '{SERVER_NAME}' starts and lists {detail}")
+        else:
+            print(f"  ✗ {label}: {detail}")
+            ok_all = False
+        if app == "chatgpt":
+            for where, problem in managed_mcp_rules():
+                print(f"  ✗ ChatGPT: {where} {problem}, so ChatGPT won't load "
+                      f"'{SERVER_NAME}'. Ask IT to allow a local MCP server named "
+                      f"'{SERVER_NAME}' with command {command}.")
+                ok_all = False
+    return ok_all
+
+
+def cmd_check(a) -> int:
+    apps = a.apps or [k for k in ("chatgpt", "claude") if config_entry_or_none(k)]
+    if not apps:
+        print(f"Neither ChatGPT nor Claude has a '{SERVER_NAME}' entry. "
+              "Run: canvas-toolkit register chatgpt   (or claude)")
+        return 1
+    ok = check_apps(apps)
+    if ok and "chatgpt" in apps:
+        print(CHATGPT_HINT)
+    return 0 if ok else 1
+
+
+def config_entry_or_none(app: str) -> dict | None:
+    try:
+        return config_entry(app)
+    except Exception:  # noqa: BLE001
+        return {"broken": True}   # let check_apps report the broken file
+
+
+CHATGPT_HINT = (
+    "\nIf ChatGPT still doesn't show the Canvas tools: quit it (⌘Q) and reopen it,\n"
+    f"then open Settings → MCP servers. '{SERVER_NAME}' should be listed and turned on;\n"
+    "press Restart next to it. A school or work ChatGPT account can have local MCP\n"
+    "servers turned off by IT, which nothing on this computer can show.")
 
 
 def cmd_token(a) -> int:
@@ -322,6 +547,11 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("apps", nargs="+", choices=sorted(REGISTER))
     r.add_argument("--root", help="courses folder (default: $CANVAS_COURSES_ROOT or ~/classes)")
     r.set_defaults(fn=cmd_register)
+
+    c = sub.add_parser("check", help="check that the apps can start the server and see its tools")
+    c.add_argument("apps", nargs="*", choices=sorted(REGISTER),
+                   help="apps to check (default: every app with a canvas entry)")
+    c.set_defaults(fn=cmd_check)
 
     u = sub.add_parser("run", help="run one of the toolkit's scripts, e.g. at_risk_report")
     u.add_argument("script")

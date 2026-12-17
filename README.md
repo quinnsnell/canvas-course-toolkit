@@ -90,11 +90,12 @@ The installer:
 - adds a `canvas` server entry to ChatGPT (`~/.codex/config.toml`) and/or
   Claude (`claude_desktop_config.json`), keeping a `.bak` copy.
 
-Run it again to update. Then start a new ChatGPT chat, or quit (⌘Q) and
-reopen Claude.
+Run it again to update. Then quit (⌘Q) and reopen ChatGPT or Claude, and
+start a new chat.
 
 Later on: `canvas-toolkit token` replaces the token, `canvas-toolkit
-register chatgpt|claude` re-adds an app's entry, and `canvas-toolkit run
+register chatgpt|claude` re-adds an app's entry, `canvas-toolkit check`
+checks that each app can start the server, and `canvas-toolkit run
 <script> …` runs any of the scripts below.
 
 **Working on the toolkit itself?** Clone it and run `./setup.sh`, which
@@ -153,8 +154,12 @@ entry's `COURSE_DIR`.
   in Canvas and re-run `scripts/set_token.py` in Terminal.
 - **`404 Not Found` on the course** — wrong `course_id`. Re-run
   `set_canvas(course_id=<correct>)`.
-- **Host doesn't see the tools** — run `canvas-toolkit register chatgpt`
-  (or `claude`) again, then reload the app. Running `~/.local/bin/canvas-mcp`
+- **Host doesn't see the tools** — run `canvas-toolkit check`. It reports
+  a missing entry, a server that won't start the way the app starts it
+  (bare PATH), and an IT allowlist (`/etc/codex/requirements.toml` or the
+  `com.openai.codex` managed setting) that leaves out `canvas`. Fix what it
+  says (often `canvas-toolkit register chatgpt` or `claude`), then quit and
+  reopen the app. In ChatGPT, Settings → MCP servers should list `canvas`. Running `~/.local/bin/canvas-mcp`
   by hand should print nothing and wait for input (stdio). Logs for Claude
   Desktop land in `~/Library/Logs/Claude/mcp-server-<name>.log`.
 
