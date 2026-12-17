@@ -1879,13 +1879,19 @@ def health_check() -> dict:
                       "deadline back 3 days this week'). Pass "
                       "assignment_ids to limit scope. Pass course_id to "
                       "target a different course than the one in "
-                      "class.yaml. Dry-run by default.")
+                      "class.yaml. Class Planner notes on the days that "
+                      "held a shifted assignment move by the same N days "
+                      "(queued in planner-inbox.json; the instructor "
+                      "clicks Refresh from Canvas in the planner, then "
+                      "Publish). Pass move_notes=False to leave notes "
+                      "where they are. Dry-run by default.")
 @_guarded
 def shift_due_dates(
     days: int,
     assignment_ids: list | None = None,
     course_id: int | None = None,
     confirm: bool = False,
+    move_notes: bool = True,
 ) -> dict:
     from datetime import timedelta
     _select_course_by_id(course_id)
@@ -1916,13 +1922,17 @@ def shift_due_dates(
                 "message": "No assignments with due/unlock/lock dates match."}
 
     if not confirm:
-        return {
+        out = {
             "mode":           f"dry-run (shift by {days:+d} days)",
             "candidate_count": len(proposed),
             "proposed":        proposed[:20],
             "truncated":       len(proposed) > 20,
             "note":            "Set confirm=True to apply shifts to all candidates.",
         }
+        if move_notes:
+            out["planner_notes"] = _planner_note_shift_preview(
+                cid, days, {p["id"] for p in proposed})
+        return out
 
     successes, failures = [], []
     for p in proposed:
@@ -1933,13 +1943,16 @@ def shift_due_dates(
         except SystemExit as e:
             failures.append({"id": p["id"], "name": p["name"], "error": str(e)[:200]})
 
-    return {
+    out = {
         "mode":            "applied",
         "shifted_by_days": days,
         "success_count":   len(successes),
         "failure_count":   len(failures),
         "failures":        failures[:10] if failures else [],
     }
+    if move_notes and successes:
+        out["planner_notes"] = _planner_note_shift_apply(cid, days, set(successes))
+    return out
 
 
 # ============================================================
@@ -2625,6 +2638,202 @@ def _planner_inbox(cid: str) -> dict:
     inbox = _planner_download_json(cid, PLANNER_INBOX_FILE) or {}
     notes = inbox.get("notes") if isinstance(inbox, dict) else None
     return {"version": 1, "notes": notes if isinstance(notes, list) else []}
+
+
+def _planner_html_to_markdown(html: str) -> str:
+    """Turn a planner note's HTML back into the markdown-lite that
+    planner_add_notes takes, so a moved note keeps its formatting."""
+    import re
+    from html.parser import HTMLParser
+
+    class _M(HTMLParser):
+        def __init__(self):
+            super().__init__()
+            self.out = []
+            self.lists = []          # stack of [kind, counter]
+            self.hrefs = []          # stack of href or None per <a>
+
+        def _block(self):
+            self.out.append("\n\n")
+
+        def handle_starttag(self, tag, attrs):
+            a = dict(attrs)
+            if tag in ("p", "div", "h1", "h2", "h3", "h4", "h5", "h6"):
+                self._block()
+                if tag.startswith("h"):
+                    self.out.append("**")
+            elif tag == "br":
+                self.out.append("\n")
+            elif tag in ("ul", "ol"):
+                self._block()
+                self.lists.append([tag, 0])
+            elif tag == "li":
+                self.out.append("\n")
+                if self.lists and self.lists[-1][0] == "ol":
+                    self.lists[-1][1] += 1
+                    self.out.append(f"{self.lists[-1][1]}. ")
+                else:
+                    self.out.append("- ")
+            elif tag in ("strong", "b"):
+                self.out.append("**")
+            elif tag in ("em", "i"):
+                self.out.append("*")
+            elif tag == "code":
+                self.out.append("`")
+            elif tag == "a":
+                href = (a.get("href") or "").strip()
+                ok = href.startswith(("http://", "https://", "/courses/"))
+                self.hrefs.append(href if ok else None)
+                if ok:
+                    self.out.append("[")
+
+        def handle_endtag(self, tag):
+            if tag in ("h1", "h2", "h3", "h4", "h5", "h6"):
+                self.out.append("**")
+                self._block()
+            elif tag in ("p", "div"):
+                self._block()
+            elif tag in ("ul", "ol"):
+                if self.lists:
+                    self.lists.pop()
+                self._block()
+            elif tag in ("strong", "b"):
+                self.out.append("**")
+            elif tag in ("em", "i"):
+                self.out.append("*")
+            elif tag == "code":
+                self.out.append("`")
+            elif tag == "a":
+                href = self.hrefs.pop() if self.hrefs else None
+                if href:
+                    self.out.append(f"]({href})")
+
+        def handle_data(self, d):
+            self.out.append(re.sub(r"\s+", " ", d))
+
+    m = _M()
+    m.feed(html or "")
+    m.close()
+    text = "".join(m.out)
+    lines = [ln.strip() for ln in text.split("\n")]
+    text = "\n".join(lines)
+    return re.sub(r"\n{3,}", "\n\n", text).strip()
+
+
+def _planner_note_shift_plan(cid: str, days: int, shifted_ids: set) -> dict:
+    """Work out which planner notes move with a due-date shift: every note
+    on a day that held one of the shifted assignments (as last published
+    from the planner), plus queued notes for those days."""
+    import uuid
+    from datetime import date as _d, timedelta as _td
+
+    sched = _planner_download_json(cid, PLANNER_SCHEDULE_FILE)
+    inbox = _planner_inbox(cid)
+    if not sched:
+        return {"sched": None, "inbox": inbox, "moves": [], "pending": [],
+                "skipped": "No published Class Planner schedule, so no notes to move."}
+    items = sched.get("items") or {}
+    schedule = sched.get("schedule") or {}
+    applied = set(sched.get("inboxApplied") or [])
+    wanted = {str(i) for i in shifted_ids}
+
+    source_days = sorted(
+        d for d, ids in schedule.items()
+        if any((items.get(i) or {}).get("type") == "assign"
+               and str((items.get(i) or {}).get("canvasId")) in wanted for i in ids))
+
+    def _later(d):
+        return (_d.fromisoformat(d) + _td(days=days)).isoformat()
+
+    now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    moves = []
+    for d in source_days:
+        ids = schedule.get(d) or []
+        first_assign = next((k for k, i in enumerate(ids)
+                             if (items.get(i) or {}).get("type") == "assign"), len(ids))
+        for k, iid in enumerate(ids):
+            it = items.get(iid) or {}
+            if it.get("type") != "rich":
+                continue
+            html = it.get("html") or ""
+            text = _planner_html_to_markdown(html)
+            if not text:
+                continue
+            moves.append({
+                "note_id": iid, "from": d, "to": _later(d),
+                "text": text, "position": "start" if k < first_assign else "end",
+                "delete": {"id": uuid.uuid4().hex[:12], "op": "delete", "item_id": iid,
+                           "date": d, "expect_html": html, "created_at": now},
+                "add": {"id": uuid.uuid4().hex[:12], "date": _later(d), "text": text,
+                        "position": "start" if k < first_assign else "end",
+                        "created_at": now},
+            })
+
+    days_set = set(source_days)
+    pending = [n for n in inbox["notes"]
+               if n.get("id") not in applied and n.get("op", "add") == "add"
+               and n.get("date") in days_set]
+    pending = [{"id": n["id"], "from": n["date"], "to": _later(n["date"]),
+                "text": n.get("text")} for n in pending]
+    return {"sched": sched, "inbox": inbox, "moves": moves, "pending": pending,
+            "source_days": source_days}
+
+
+def _planner_note_shift_preview(cid: str, days: int, shifted_ids: set) -> dict:
+    try:
+        plan = _planner_note_shift_plan(cid, days, shifted_ids)
+    except Exception as e:      # the planner is optional; never block the shift
+        return {"skipped": f"Could not read the Class Planner files: {str(e)[:200]}"}
+    if plan.get("skipped"):
+        return {"skipped": plan["skipped"]}
+    return {
+        "would_move": [{k: m[k] for k in ("note_id", "from", "to", "text")} for m in plan["moves"]]
+                      + [{"queued_id": p["id"], "from": p["from"], "to": p["to"], "text": p["text"]}
+                         for p in plan["pending"]],
+        "how": ("With confirm=True the notes are queued in planner-inbox.json: each "
+                "placed note gets a delete request for its old day and a copy on its "
+                "new day. Click Refresh from Canvas in the planner, then Publish."),
+    }
+
+
+def _planner_note_shift_apply(cid: str, days: int, shifted_ids: set) -> dict:
+    try:
+        plan = _planner_note_shift_plan(cid, days, shifted_ids)
+    except Exception as e:
+        return {"skipped": f"Could not read the Class Planner files: {str(e)[:200]}"}
+    if plan.get("skipped"):
+        return {"skipped": plan["skipped"]}
+    if not plan["moves"] and not plan["pending"]:
+        return {"moved": [], "note": "No planner notes were on the shifted days."}
+
+    applied = set((plan["sched"] or {}).get("inboxApplied") or [])
+    retarget = {p["id"]: p["to"] for p in plan["pending"]}
+    kept = []
+    for n in plan["inbox"]["notes"]:
+        if n.get("id") in applied:
+            continue
+        if n.get("id") in retarget:
+            n = {**n, "date": retarget[n["id"]]}
+        kept.append(n)
+    new = []
+    for m in plan["moves"]:
+        new += [m["delete"], m["add"]]
+    inbox = {"version": 1, "notes": kept + new}
+    try:
+        _planner_upload_json(cid, PLANNER_INBOX_FILE, inbox)
+    except Exception as e:
+        return {"error": ("Assignments moved, but the planner notes could not be "
+                          f"queued: {str(e)[:200]}. Move them with "
+                          "planner_add_notes and planner_delete_notes, or "
+                          "in the planner itself.")}
+    return {
+        "moved": [{k: m[k] for k in ("note_id", "from", "to", "text")} for m in plan["moves"]]
+                 + [{"queued_id": p["id"], "from": p["from"], "to": p["to"], "text": p["text"]}
+                    for p in plan["pending"]],
+        "next_step": ("In the planner, click Refresh from Canvas (toolbar) to move the "
+                      "notes, then Publish. A note edited in the planner since the last "
+                      "Publish keeps its old copy; delete that one by hand."),
+    }
 
 
 @mcp.tool(description="Read the Class Planner schedule as last PUBLISHED from "
