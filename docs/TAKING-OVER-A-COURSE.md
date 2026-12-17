@@ -41,13 +41,20 @@ It asks three things:
    your name and saves the token in `~/classes/.env`, readable only by you.
    One token covers every course and section you teach.
 
-Then it connects the toolkit to ChatGPT and/or Claude for you (it asks
-for each app it finds) and keeps a `.bak` copy of any settings file it
-changes. When it finishes:
+Then it asks whether to connect the toolkit to ChatGPT and to Claude
+(answer `y` for the app you use, even if it says it didn't find it),
+keeps a `.bak` copy of any settings file it changes, and checks that the
+app can start the toolkit and see its tools. When it finishes:
 
-- **ChatGPT:** start a new chat. Check it by asking "What Canvas course
-  toolkit tools do you have?"
+- **ChatGPT:** quit it fully (⌘Q), reopen it, and start a new chat.
+  Check it by asking "What Canvas course toolkit tools do you have?"
 - **Claude:** quit it fully (⌘Q) and reopen it.
+
+**If the app doesn't find the toolkit,** run `canvas-toolkit check` in
+Terminal. It says whether the app has a `canvas` entry, whether the
+server starts and lists its tools, and whether an IT rule on the Mac
+blocks it. In ChatGPT, open **Settings → MCP servers**: `canvas` should
+be listed and on; press **Restart** next to it.
 
 Run the same command again any time to update the toolkit.
 

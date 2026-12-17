@@ -258,3 +258,80 @@ def test_entry_snippets_are_valid(server):
     assert doc["mcp_servers"]["canvas"]["env"]["COURSE_DIR"].endswith("x y")
     entry = json.loads(server.claude_desktop_mcp_entry(server_name="canvas", course_dir="/tmp/x")["snippet"])
     assert entry["canvas"]["command"]
+
+
+# -------------------------------------------- finding and checking the apps
+
+def test_chatgpt_in_user_applications_is_found(home):
+    (home / "Applications" / "ChatGPT.app").mkdir(parents=True)
+    assert home / "Applications" in cli._app_dirs()
+    assert cli.detect_apps()["chatgpt"] is True
+
+
+def test_setup_offers_an_app_it_did_not_find(home, monkeypatch):
+    """Claude found, ChatGPT not: setup used to skip ChatGPT without asking."""
+    monkeypatch.setattr(cli, "detect_apps", lambda: {"chatgpt": False, "claude": True})
+    monkeypatch.setattr(cli, "check_apps", lambda apps: True)
+    asked = []
+
+    def fake_yes(prompt, default=True):
+        asked.append((prompt, default))
+        return "ChatGPT" in prompt
+    monkeypatch.setattr(cli, "yes", fake_yes)
+    a = cli.argparse.Namespace(root=str(home / "classes"), host=None, apps=None, no_token=True)
+    cli.cmd_setup(a)
+    assert ("Connect the toolkit to ChatGPT? (didn't find it on this computer)", False) in asked
+    assert any("Claude" in p and d is True for p, d in asked)
+    assert "[mcp_servers.canvas]" in (home / ".codex" / "config.toml").read_text()
+
+
+def _fake_server(tmp_path, body):
+    exe = tmp_path / "fake-mcp"
+    exe.write_text("#!" + cli.sys.executable + "\n" + body)
+    exe.chmod(0o755)
+    return str(exe)
+
+
+ANSWERS = r'''
+import json, sys
+for line in sys.stdin:
+    m = json.loads(line)
+    if m.get("id") == 1:
+        print(json.dumps({"jsonrpc": "2.0", "id": 1, "result": {}}), flush=True)
+    if m.get("id") == 2:
+        print(json.dumps({"jsonrpc": "2.0", "id": 2,
+                          "result": {"tools": [{"name": "a"}, {"name": "b"}]}}), flush=True)
+'''
+
+
+def test_probe_counts_tools(tmp_path):
+    ok, detail = cli.probe_server(_fake_server(tmp_path, ANSWERS), [], timeout=10)
+    assert ok and detail == "2 tools"
+
+
+def test_probe_reports_a_crash(tmp_path):
+    exe = _fake_server(tmp_path, "import sys\nsys.exit('no module named mcp')\n")
+    ok, detail = cli.probe_server(exe, [], timeout=10)
+    assert not ok and "no module named mcp" in detail
+
+
+def test_probe_reports_missing_command(tmp_path):
+    ok, detail = cli.probe_server(str(tmp_path / "nope"), [], timeout=5)
+    assert not ok and "couldn't start" in detail
+
+
+def test_check_flags_missing_chatgpt_entry(home, capsys):
+    assert cli.check_apps(["chatgpt"]) is False
+    assert "canvas-toolkit register chatgpt" in capsys.readouterr().out
+
+
+def test_check_flags_it_allowlist_without_canvas(home, monkeypatch, capsys):
+    pytest.importorskip("tomllib")
+    cli.register_chatgpt(home / "classes")
+    monkeypatch.setattr(cli, "probe_server", lambda *a, **k: (True, "35 tools"))
+    monkeypatch.setattr(cli, "managed_mcp_rules",
+                        lambda: [("/etc/codex/requirements.toml",
+                                  "allows only these MCP servers: other")])
+    assert cli.check_apps(["chatgpt"]) is False
+    out = capsys.readouterr().out
+    assert "35 tools" in out and "Ask IT" in out
