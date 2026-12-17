@@ -58,7 +58,7 @@ path / `course_id` argument.
 | `list_courses` | Every course under `CANVAS_COURSES_ROOT` (*no `course=`*) | read-only |
 | `set_canvas_assignment_group_weights` | Push `canvas_assignment_groups` weights to Canvas | Canvas side; **confirm required** |
 | `set_course_home` | Publish a page, make it the front page, set the course home to it | Canvas side; **confirm required** |
-| `shift_due_dates` | Shift every assignment date by N days (*no `course=`; own `course_id`*) | Canvas side; **confirm required** |
+| `shift_due_dates` | Shift every assignment date by N days, and the Class Planner notes on those days (*no `course=`; own `course_id`*) | Canvas side; **confirm required** |
 | `reschedule_to_semester` | Move dates across semesters by (week, weekday) (*no `course=`; own `course_id`*) | Canvas side; **confirm** + `acknowledge_warnings` past `target_end` |
 | `remove_lab` | Remove a lab from `labs.items` | dry-run → confirm |
 
