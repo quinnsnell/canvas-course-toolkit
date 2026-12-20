@@ -7,7 +7,7 @@ stdio, and files stay there. But **whatever a tool returns becomes part
 of the chat and goes to the AI provider**, so tools that touch student
 data return totals, not names, unless asked.
 
-## Tool catalog (35 tools)
+## Tool catalog (36 tools)
 
 Every course-scoped tool takes `course=` (a folder name such as
 `cs574`, a course code such as `CS 574`, a Canvas course id, or an
@@ -59,6 +59,7 @@ path / `course_id` argument.
 | `set_canvas_assignment_group_weights` | Push `canvas_assignment_groups` weights to Canvas | Canvas side; **confirm required** |
 | `set_course_home` | Publish a page, make it the front page, set the course home to it | Canvas side; **confirm required** |
 | `upload_testing_center_scores` | Post a BYU Testing Center score CSV to an assignment's gradebook. The instructor names the assignment (never guessed from the file); several matches come back as choices with ids and points. Matches students by Net ID, then BYU ID, then name; checks Score against Percent | Canvas side; dry-run preview → **confirm required**; keeps different existing grades unless `overwrite=True`; names need `include_names=True` |
+| `full_credit_for_attempted_quizzes` | Give full points on chosen quizzes to every student who took the quiz and scored above 0; missing quizzes, 0s, excused and unscored submissions stay as they are. The instructor names the quizzes (names, ids, or one assignment group); each quiz is raised to its own points possible | Canvas side; preview per quiz → **confirm required**; names need `include_names=True` |
 | `shift_due_dates` | Shift every assignment date by N days, and the Class Planner notes on those days (*no `course=`; own `course_id`*) | Canvas side; **confirm required** |
 | `reschedule_to_semester` | Move dates across semesters by (week, weekday) (*no `course=`; own `course_id`*) | Canvas side; **confirm** + `acknowledge_warnings` past `target_end` |
 | `remove_lab` | Remove a lab from `labs.items` | dry-run → confirm |
@@ -190,6 +191,7 @@ per-course snippet.
 - "Give me the names of those 8 multi-flagged students." → `at_risk_report(include_names=True)`
 
 - "Post the CS 270 final from ~/Downloads/final.csv." → ask which Canvas assignment → `upload_testing_center_scores(csv_path=..., assignment="Final", course="cs270")` → review the preview (`include_names=True` to see who missed) → `confirm=True`.
+- "Quizzes they took can't hurt them: give full credit on Quizzes 1–5." → ask which quizzes if unclear → `full_credit_for_attempted_quizzes(quizzes=["Quiz 1", ...], course="cs270")` (or `assignment_group="Reading Quizzes"`) → review the per-quiz preview → `confirm=True`.
 
 **Modifying the course**
 - "Change the AI policy exam id to 1486211." → `set_canvas_assignment_id('ai_policy_exam', 1486211)` → dry-run → confirm.

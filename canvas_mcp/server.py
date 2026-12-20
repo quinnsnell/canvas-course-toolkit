@@ -1185,6 +1185,24 @@ def _fmt_score(x: float) -> str:
     return f"{x:g}"
 
 
+def _post_grade_data(cid: str, aid, grade_data: dict) -> tuple[str | None, dict]:
+    """POST grade_data to one assignment's update_grades and wait (up to
+    about two minutes) for Canvas's progress job. Returns (state, progress)."""
+    import time
+    prog, _ = api("POST", f"/courses/{cid}/assignments/{aid}/submissions/update_grades",
+                  body={"grade_data": grade_data})
+    state = (prog or {}).get("workflow_state")
+    url = (prog or {}).get("url")
+    for _ in range(60):
+        if state in ("completed", "failed") or not url:
+            break
+        time.sleep(2)
+        p, _ = api("GET", url)
+        state = (p or {}).get("workflow_state")
+        prog = p or prog
+    return state, prog or {}
+
+
 @mcp.tool(description="Post scores from a BYU Testing Center score report "
                       "(CSV with Name, BYU ID, Net ID, Section #, '<Exam> - "
                       "Score (<pts>)', Percent, Elapsed Time) to a Canvas "
@@ -1402,17 +1420,7 @@ def upload_testing_center_scores(
 
     grade_data = {str(p["student"]["user_id"]): {"posted_grade": _fmt_score(p["score"])}
                   for p in to_post}
-    prog, _ = api("POST", f"/courses/{cid}/assignments/{aid}/submissions/update_grades",
-                  body={"grade_data": grade_data})
-    state = (prog or {}).get("workflow_state")
-    url = (prog or {}).get("url")
-    for _ in range(60):
-        if state in ("completed", "failed") or not url:
-            break
-        time.sleep(2)
-        p, _ = api("GET", url)
-        state = (p or {}).get("workflow_state")
-        prog = p or prog
+    state, prog = _post_grade_data(cid, aid, grade_data)
     summary["mode"] = "posted" if state == "completed" else f"submitted ({state or 'unknown'})"
     summary["result"] = {
         "posted":   len(to_post) if state == "completed" else 0,
@@ -1427,6 +1435,298 @@ def upload_testing_center_scores(
         summary["warnings"].append(
             f"Canvas's grading job is {state or 'unknown'}; check the gradebook before "
             "running this again.")
+    return summary
+
+
+# ============================================================
+# TOOL: full_credit_for_attempted_quizzes   (Canvas grades — confirm required; PII opt-in)
+# ============================================================
+def _quiz_kind(a: dict) -> str | None:
+    """'classic quiz', 'new quiz', or None when the assignment is not a quiz."""
+    st = a.get("submission_types") or []
+    if "online_quiz" in st or a.get("quiz_id"):
+        return "classic quiz"
+    if a.get("is_quiz_assignment"):
+        return "new quiz"
+    url = ((a.get("external_tool_tag_attributes") or {}).get("url") or "").lower()
+    if "external_tool" in st and "quiz" in url:
+        return "new quiz"
+    return None
+
+
+def _fc_brief(a: dict, group: str | None = None) -> dict:
+    out = {"id": a["id"], "name": a["name"], "points_possible": a.get("points_possible"),
+           "published": a.get("published")}
+    if group is not None:
+        out["group"] = group
+    return out
+
+
+def _fc_pick_quizzes(groups: list, quizzes: list, assignment_group: str | None):
+    """Resolve the instructor's quiz names/ids and/or one assignment group.
+    Returns (chosen, problems). Each chosen entry is (assignment, group
+    name, how it was matched). Any problem means nothing is chosen for sure."""
+    import difflib
+    every = [(a, g["name"]) for g in groups for a in (g.get("assignments") or [])]
+    qs = [(a, g) for a, g in every if _quiz_kind(a)]
+    chosen, problems = [], []
+
+    for raw in quizzes:
+        want = str(raw).strip()
+        if not want:
+            continue
+        if want.isdigit():
+            hit = [(a, g) for a, g in every if a["id"] == int(want)]
+            if not hit:
+                problems.append({"asked_for": want,
+                                 "reason": f"No assignment with id {want} in this course.",
+                                 "candidates": []})
+            elif not _quiz_kind(hit[0][0]):
+                problems.append({"asked_for": want,
+                                 "reason": f"Assignment {want} ({hit[0][0]['name']!r}) is not "
+                                           "a quiz.", "candidates": []})
+            else:
+                chosen.append((hit[0][0], hit[0][1], "by id"))
+            continue
+        exact = [(a, g) for a, g in qs if a["name"].strip().lower() == want.lower()]
+        sub = [(a, g) for a, g in qs if want.lower() in a["name"].lower()]
+        if len(exact) == 1:
+            chosen.append((exact[0][0], exact[0][1], "exact name"))
+        elif len(exact) > 1 or len(sub) > 1:
+            many = exact if len(exact) > 1 else sub
+            problems.append({"asked_for": want,
+                             "reason": f"{len(many)} quizzes match {want!r}.",
+                             "candidates": [_fc_brief(a, g) for a, g in many]})
+        elif len(sub) == 1:
+            chosen.append((sub[0][0], sub[0][1], f"the only quiz whose name contains {want!r}"))
+        else:
+            names = {a["name"]: (a, g) for a, g in qs}
+            close = difflib.get_close_matches(want, list(names), n=8, cutoff=0.3)
+            reason = f"No quiz matches {want!r}."
+            if any(want.lower() in a["name"].lower() for a, _ in every):
+                reason += " An assignment that is not a quiz has that name."
+            problems.append({"asked_for": want, "reason": reason,
+                             "candidates": [_fc_brief(*names[n]) for n in close]})
+
+    if assignment_group is not None and str(assignment_group).strip():
+        want = str(assignment_group).strip()
+        exact = [g for g in groups if g["name"].strip().lower() == want.lower()]
+        sub = [g for g in groups if want.lower() in g["name"].lower()]
+        pick = exact if len(exact) == 1 else (sub if len(sub) == 1 else None)
+        if pick is None:
+            many = exact or sub
+            problems.append({
+                "asked_for_group": want,
+                "reason": (f"{len(many)} assignment groups match {want!r}." if many
+                           else f"No assignment group matches {want!r}."),
+                "group_candidates": [
+                    {"name": g["name"],
+                     "quizzes": sum(1 for a in g.get("assignments") or [] if _quiz_kind(a))}
+                    for g in (many or groups)]})
+        else:
+            g = pick[0]
+            gq = [a for a in g.get("assignments") or [] if _quiz_kind(a)]
+            if not gq:
+                problems.append({"asked_for_group": want,
+                                 "reason": f"The group {g['name']!r} has no quizzes.",
+                                 "group_candidates": []})
+            for a in gq:
+                chosen.append((a, g["name"], f"in group {g['name']!r}"))
+
+    seen, uniq = set(), []
+    for a, g, how in chosen:
+        if a["id"] not in seen:
+            seen.add(a["id"])
+            uniq.append((a, g, how))
+    return uniq, problems
+
+
+def _fc_future(ts: str | None) -> bool:
+    if not ts:
+        return False
+    try:
+        return datetime.fromisoformat(ts.replace("Z", "+00:00")) > datetime.now(timezone.utc)
+    except ValueError:
+        return False
+
+
+@mcp.tool(description="Give full points on chosen quizzes to every student "
+                      "who took the quiz and scored above 0 (the 'quizzes "
+                      "you took can't hurt you' rule). Missing quizzes, "
+                      "scores of 0, excused and not-yet-scored submissions "
+                      "are left alone. Each quiz gets ITS OWN points "
+                      "possible. BEFORE CALLING, ask the instructor which "
+                      "quizzes: pass `quizzes` (a list of names or ids) "
+                      "and/or `assignment_group` (every quiz in that one "
+                      "group). Never pick quizzes yourself. With neither, "
+                      "or when a name matches several quizzes, the tool "
+                      "returns mode='choose quizzes' with candidate names, "
+                      "ids, groups and points; show them and ask. PREVIEW "
+                      "by default: lists each quiz chosen with its points "
+                      "and how many students would be raised, are already "
+                      "full, scored 0, did not take it, etc. Show it to the "
+                      "instructor. Post only with confirm=True after they "
+                      "approve. Names and per-student rows are PII: only "
+                      "with include_names=True.")
+@_course_param
+def full_credit_for_attempted_quizzes(
+    quizzes: list[str] | None = None,
+    assignment_group: str | None = None,
+    include_names: bool = False,
+    confirm: bool = False,
+) -> dict:
+    import statistics
+    _ensure_env()
+    cid = _course_id()
+    quizzes = [str(q) for q in (quizzes or []) if str(q).strip()]
+    groups = paginate(f"/courses/{cid}/assignment_groups?include[]=assignments&per_page=50")
+
+    if not quizzes and not (assignment_group and str(assignment_group).strip()):
+        return {"mode": "choose quizzes",
+                "reason": "No quizzes given. Ask the instructor which quizzes (names, "
+                          "ids, or one assignment group) this applies to.",
+                "candidates": [_fc_brief(a, g["name"]) for g in groups
+                               for a in g.get("assignments") or [] if _quiz_kind(a)]}
+
+    chosen, problems = _fc_pick_quizzes(groups, quizzes, assignment_group)
+    if problems or not chosen:
+        return {"mode": "choose quizzes",
+                "resolved": [{**_fc_brief(a, g), "matched": how} for a, g, how in chosen],
+                "problems": problems,
+                "note": "Nothing was previewed or posted. Show the problems and "
+                        "candidates and ask the instructor; pass ids to be exact."}
+
+    enrollments = paginate(
+        f"/courses/{cid}/enrollments?type[]=StudentEnrollment&state[]=active"
+        f"&include[]=user&per_page=100")
+    roster = {}
+    for e in enrollments:
+        u = e.get("user") or {}
+        roster.setdefault(e["user_id"], u.get("sortable_name") or u.get("name") or "")
+
+    per_quiz, warnings, plan, details = [], [], [], {}
+    for a, gname, how in chosen:
+        aid = a["id"]
+        pts = a.get("points_possible")
+        row = {"id": aid, "name": a["name"], "group": gname, "kind": _quiz_kind(a),
+               "matched": how, "points_possible": pts, "published": a.get("published"),
+               "due_at": a.get("due_at"), "roster_students": len(roster)}
+        if not pts or float(pts) <= 0:
+            row["skipped"] = "points possible is 0 or not set"
+            warnings.append(f"{a['name']!r} has no points possible; skipped.")
+            per_quiz.append(row)
+            continue
+        pts = float(pts)
+        subs = paginate(f"/courses/{cid}/assignments/{aid}/submissions?per_page=100")
+        by_uid = {s["user_id"]: s for s in subs if s.get("user_id") in roster}
+        buckets = {k: [] for k in ("raise", "already_full", "zero", "not_taken", "excused",
+                                   "submitted_not_scored", "grade_without_attempt")}
+        pending, late = 0, 0
+        for uid, name in roster.items():
+            s = by_uid.get(uid) or {}
+            score = s.get("score")
+            entered = s.get("entered_score", score)
+            took = bool(s.get("submitted_at") or s.get("attempt")
+                        or s.get("workflow_state") in ("submitted", "pending_review"))
+            if s.get("excused"):
+                key = "excused"
+            elif score is None:
+                key = "submitted_not_scored" if took else "not_taken"
+            elif float(score) <= 0:
+                key = "zero"
+            elif entered is not None and float(entered) >= pts:
+                key = "already_full"
+            elif not took:
+                key = "grade_without_attempt"
+            else:
+                key = "raise"
+                if s.get("workflow_state") == "pending_review":
+                    pending += 1
+                if (s.get("points_deducted") or 0) > 0:
+                    late += 1
+            buckets[key].append({"user_id": uid, "name": name, "current": score})
+        raise_ = buckets["raise"]
+        row.update({
+            "would_raise_to_full": len(raise_),
+            "already_full":        len(buckets["already_full"]),
+            "scored_zero":         len(buckets["zero"]),
+            "did_not_take":        len(buckets["not_taken"]),
+            "excused":             len(buckets["excused"]),
+            "submitted_not_scored_yet": len(buckets["submitted_not_scored"]),
+            "grade_without_attempt": len(buckets["grade_without_attempt"]),
+            "current_scores_of_those_raised": ({
+                "min": min(r["current"] for r in raise_),
+                "mean": round(statistics.mean(r["current"] for r in raise_), 2),
+                "max": max(r["current"] for r in raise_),
+            } if raise_ else None),
+        })
+        if pending:
+            row["raised_with_questions_still_to_grade"] = pending
+            warnings.append(f"{a['name']!r}: {pending} raised student(s) have questions still "
+                            "to grade by hand; grading them later may recompute the score.")
+        if late:
+            warnings.append(f"{a['name']!r}: {late} raised student(s) have a late "
+                            "deduction; Canvas's late policy will still subtract it.")
+        if buckets["grade_without_attempt"]:
+            warnings.append(f"{a['name']!r}: {len(buckets['grade_without_attempt'])} "
+                            "student(s) have a grade above 0 but no quiz attempt; left alone.")
+        if buckets["submitted_not_scored"]:
+            warnings.append(f"{a['name']!r}: {len(buckets['submitted_not_scored'])} "
+                            "submission(s) have no score yet; left alone. Run again after "
+                            "grading.")
+        if _fc_future(a.get("due_at")) or _fc_future(a.get("lock_at")):
+            warnings.append(f"{a['name']!r} is still open; students who take it after this "
+                            "run will not be raised until you run it again.")
+        if not a.get("published"):
+            warnings.append(f"{a['name']!r} is unpublished.")
+        per_quiz.append(row)
+        if raise_:
+            plan.append((a, pts, raise_))
+        if include_names:
+            details[a["name"]] = {
+                "would_raise": [{"name": r["name"], "current": r["current"],
+                                 "new": pts} for r in raise_],
+                "scored_zero": [r["name"] for r in buckets["zero"]],
+                "did_not_take": [r["name"] for r in buckets["not_taken"]],
+                "grade_without_attempt": [{"name": r["name"], "current": r["current"]}
+                                          for r in buckets["grade_without_attempt"]],
+            }
+
+    total = sum(len(r) for _, _, r in plan)
+    summary = {
+        "quizzes": per_quiz,
+        "totals": {"quizzes": len(chosen), "grades_to_raise": total,
+                   "students_affected": len({x["user_id"] for _, _, r in plan for x in r})},
+        "warnings": warnings,
+    }
+    if include_names:
+        summary["details"] = details
+
+    if not confirm or not plan:
+        summary["mode"] = "preview" if plan else "nothing to change"
+        summary["note"] = (
+            f"Preview only; no grades changed. Show this to the instructor; with their OK "
+            f"call again with the same quizzes and confirm=True to raise {total} grade(s) "
+            f"across {len(plan)} quiz(zes), each to that quiz's own points possible."
+            if plan else "No grades would change.")
+        return summary
+
+    results, all_ok = [], True
+    for a, pts, raise_ in plan:
+        grade_data = {str(r["user_id"]): {"posted_grade": _fmt_score(pts)} for r in raise_}
+        state, prog = _post_grade_data(cid, a["id"], grade_data)
+        ok = state == "completed"
+        all_ok &= ok
+        results.append({"id": a["id"], "name": a["name"], "points_possible": pts,
+                        "submitted": len(raise_), "posted": len(raise_) if ok else 0,
+                        "canvas_job": {"id": prog.get("id"), "state": state,
+                                       "message": prog.get("message")}})
+        if not ok:
+            warnings.append(f"Canvas's grading job for {a['name']!r} is {state or 'unknown'}; "
+                            "check the gradebook before running this again.")
+    summary["mode"] = "posted" if all_ok else "submitted (check results)"
+    summary["result"] = {"per_quiz": results,
+                         "posted": sum(r["posted"] for r in results)}
     return summary
 
 
