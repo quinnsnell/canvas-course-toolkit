@@ -920,6 +920,351 @@ def at_risk_report(
 
 
 # ============================================================
+# TOOL: upload_testing_center_scores   (Canvas grades — confirm required; PII opt-in)
+# ============================================================
+def _tc_norm_id(s) -> str:
+    return (s or "").strip().lower()
+
+
+def _tc_digits(s) -> str:
+    import re
+    return re.sub(r"\D+", "", s or "")
+
+
+def _tc_name_tokens(s) -> frozenset:
+    import re
+    return frozenset(t for t in re.split(r"[^a-z0-9']+", (s or "").lower().replace(".", "")) if t)
+
+
+def _tc_names_fit(a: frozenset, b: frozenset) -> bool:
+    """Loose name match: every word of the shorter name is in the longer
+    one (a one-letter word may stand for a middle name), and at least two
+    whole words agree. 'Hopper, Grace B' fits 'Grace Brewster Hopper'."""
+    short, long_ = (a, b) if len(a) <= len(b) else (b, a)
+    if len(short & long_) < 2:
+        return False
+    return all(t in long_ or (len(t) == 1 and any(w.startswith(t) for w in long_))
+               for t in short)
+
+
+def _tc_read_csv(path: Path, score_column: str | None) -> dict:
+    """Parse a BYU Testing Center score report:
+    Name,BYU ID,Net ID,Section #,<Exam> - Score (<pts>),Percent,Elapsed Time (mins)
+    """
+    import csv
+    import re
+    with path.open(newline="", encoding="utf-8-sig") as f:
+        rows = list(csv.reader(f))
+    if not rows:
+        raise RuntimeError(f"{path} is empty.")
+    headers = [h.strip() for h in rows[0]]
+    low = [h.lower() for h in headers]
+
+    def col(*names):
+        for n in names:
+            if n in low:
+                return low.index(n)
+        return None
+
+    name_i = col("name", "student", "student name")
+    byu_i = col("byu id", "byuid", "id")
+    net_i = col("net id", "netid")
+    if score_column:
+        cands = [i for i, h in enumerate(low) if h == score_column.lower()] or \
+                [i for i, h in enumerate(low) if score_column.lower() in h]
+    else:
+        cands = [i for i, h in enumerate(low) if re.search(r"\bscore\b", h)]
+    if len(cands) != 1:
+        raise RuntimeError(
+            f"Could not pick the score column (found {len(cands)} candidates). "
+            f"Pass score_column=<header>. Headers: {headers}")
+    score_i = cands[0]
+    if net_i is None and byu_i is None and name_i is None:
+        raise RuntimeError(f"No Name, BYU ID or Net ID column. Headers: {headers}")
+
+    score_header = headers[score_i]
+    m = re.match(r"\s*(.*?)\s*-\s*score\s*(?:\(([\d.]+)\))?\s*$", score_header, re.I)
+    exam_name = m.group(1) if m else None
+    header_points = float(m.group(2)) if m and m.group(2) else None
+
+    def cell(row, i):
+        return row[i].strip() if i is not None and i < len(row) else ""
+
+    students, blank, bad = [], 0, []
+    for line_no, row in enumerate(rows[1:], start=2):
+        if not any(c.strip() for c in row):
+            continue
+        raw = cell(row, score_i)
+        rec = {"line": line_no, "name": cell(row, name_i),
+               "byu_id": _tc_digits(cell(row, byu_i)), "net_id": _tc_norm_id(cell(row, net_i))}
+        if not raw:
+            blank += 1
+            continue
+        try:
+            rec["score"] = float(raw)
+        except ValueError:
+            bad.append({**rec, "raw_score": raw})
+            continue
+        students.append(rec)
+    return {"headers": headers, "score_header": score_header, "exam_name": exam_name,
+            "header_points": header_points, "students": students,
+            "blank_scores": blank, "bad_scores": bad}
+
+
+def _tc_pick_assignment(cid: str, assignment, exam_name: str | None) -> dict:
+    assns = paginate(f"/courses/{cid}/assignments?per_page=100")
+    if assignment is not None and str(assignment).strip().isdigit():
+        aid = int(str(assignment).strip())
+        for a in assns:
+            if a["id"] == aid:
+                return a
+        raise RuntimeError(f"No assignment with id {aid} in course {cid}.")
+    needles = [str(assignment)] if assignment else []
+    if not needles and exam_name:
+        import re
+        needles = [exam_name, re.sub(r"^[A-Z]{1,5}\s*\d{2,4}[A-Z]?\s+", "", exam_name)]
+    if not needles:
+        raise RuntimeError("Pass assignment=<name or id>; the score column names no exam.")
+    for n in needles:
+        exact = [a for a in assns if a["name"].strip().lower() == n.strip().lower()]
+        if len(exact) == 1:
+            return exact[0]
+        sub = [a for a in assns if n.strip().lower() in a["name"].lower()]
+        if len(sub) == 1:
+            return sub[0]
+        if len(sub) > 1:
+            raise RuntimeError(
+                f"{len(sub)} assignments match {n!r}: {[a['name'] for a in sub]}. "
+                "Pass assignment=<exact name or id>.")
+    raise RuntimeError(
+        f"No assignment matches {needles[0]!r}. Pass assignment=<name or id> "
+        "(list_assignments shows them).")
+
+
+def _tc_match(tc_students: list, roster: list) -> tuple[list, list]:
+    """Match each Testing Center row to a roster student: Net ID, then
+    BYU ID, then a name match that is unique on both sides."""
+    by_net = {r["login_id"]: r for r in roster if r["login_id"]}
+    by_byu = {r["sis_id"]: r for r in roster if r["sis_id"]}
+    matched, unmatched = [], []
+    pending = []
+    for s in tc_students:
+        r = by_net.get(s["net_id"]) if s["net_id"] else None
+        how = "net_id"
+        if r is None and s["byu_id"]:
+            r, how = by_byu.get(s["byu_id"]), "byu_id"
+        if r is None:
+            pending.append(s)
+        else:
+            matched.append({**s, "student": r, "matched_by": how})
+
+    taken = {m["student"]["user_id"] for m in matched}
+    free = [r for r in roster if r["user_id"] not in taken]
+    for s in pending:
+        toks = _tc_name_tokens(s["name"])
+        hits = []
+        if len(toks) >= 2:
+            hits = [r for r in free if toks in (r["tokens"], r["sort_tokens"])]
+            if not hits:
+                hits = [r for r in free if _tc_names_fit(toks, r["tokens"])]
+        if len(hits) == 1:
+            # The name must also not fit any other Testing Center row.
+            rivals = [o for o in pending if o is not s and _tc_name_tokens(o["name"]) == toks]
+            if not rivals:
+                matched.append({**s, "student": hits[0], "matched_by": "name"})
+                free.remove(hits[0])
+                continue
+        unmatched.append({**s, "reason": "no roster match" if not hits else "name is ambiguous"})
+    return matched, unmatched
+
+
+def _fmt_score(x: float) -> str:
+    return f"{x:g}"
+
+
+@mcp.tool(description="Post scores from a BYU Testing Center score report "
+                      "(CSV with Name, BYU ID, Net ID, Section #, '<Exam> - "
+                      "Score (<pts>)', Percent, Elapsed Time) to a Canvas "
+                      "assignment's gradebook. Students are matched by Net ID "
+                      "(Canvas login id), then BYU ID (SIS id), then by name "
+                      "when it is unique. `csv_path` is a path on this "
+                      "computer (~ allowed; a relative path is read from the "
+                      "course folder). `assignment` is the Canvas assignment "
+                      "name or id; when omitted the exam name from the score "
+                      "column is tried. DRY-RUN by default: returns match "
+                      "counts, students who did not match, scores above "
+                      "points possible, and grades that would change. "
+                      "Existing different grades are left alone unless "
+                      "overwrite=True. Set confirm=True to post. Names and "
+                      "per-student rows are PII: returned only with "
+                      "include_names=True.")
+@_course_param
+def upload_testing_center_scores(
+    csv_path: str,
+    assignment: str | None = None,
+    score_column: str | None = None,
+    overwrite: bool = False,
+    include_names: bool = False,
+    confirm: bool = False,
+) -> dict:
+    import time
+    _ensure_env()
+    cid = _course_id()
+
+    path = Path(csv_path).expanduser()
+    if not path.is_absolute():
+        path = _course_dir() / path
+    if not path.exists():
+        raise RuntimeError(f"No file at {path}.")
+    tc = _tc_read_csv(path, score_column)
+    assn = _tc_pick_assignment(cid, assignment, tc["exam_name"])
+    aid = assn["id"]
+    pts = assn.get("points_possible")
+
+    enrollments = paginate(
+        f"/courses/{cid}/enrollments?type[]=StudentEnrollment&state[]=active"
+        f"&include[]=user&per_page=100")
+    roster, seen = [], set()
+    for e in enrollments:
+        uid = e["user_id"]
+        if uid in seen:
+            continue
+        seen.add(uid)
+        u = e.get("user") or {}
+        roster.append({
+            "user_id": uid,
+            "name": u.get("name") or "",
+            "sortable_name": u.get("sortable_name") or "",
+            "login_id": _tc_norm_id(u.get("login_id")),
+            "sis_id": _tc_digits(u.get("sis_user_id")),
+            "tokens": _tc_name_tokens(u.get("name")),
+            "sort_tokens": _tc_name_tokens(u.get("sortable_name")),
+        })
+
+    matched, unmatched = _tc_match(tc["students"], roster)
+
+    # One Canvas student hit by two Testing Center rows: post neither.
+    by_uid = defaultdict(list)
+    for m in matched:
+        by_uid[m["student"]["user_id"]].append(m)
+    conflicts = []
+    for uid, ms in list(by_uid.items()):
+        if len({m["score"] for m in ms}) > 1:
+            conflicts.extend(ms)
+            del by_uid[uid]
+    final = {uid: ms[0] for uid, ms in by_uid.items()}
+
+    subs = paginate(f"/courses/{cid}/assignments/{aid}/submissions?per_page=100")
+    current = {s["user_id"]: s.get("score") for s in subs}
+
+    to_post, unchanged, kept = [], [], []
+    for uid, m in final.items():
+        old = current.get(uid)
+        if old is not None and float(old) == m["score"]:
+            unchanged.append(m)
+        elif old is not None and not overwrite:
+            kept.append({**m, "current": old})
+        else:
+            to_post.append({**m, "current": old})
+
+    over_max = [m for m in final.values() if pts and m["score"] > float(pts)]
+    roster_without = [r for r in roster if r["user_id"] not in final
+                      and r["user_id"] not in {c["student"]["user_id"] for c in conflicts}]
+
+    def who(m, extra=()):
+        out = {"name": m["name"], "net_id": m["net_id"], "score": m["score"]}
+        if "student" in m:
+            out["canvas_name"] = m["student"]["sortable_name"] or m["student"]["name"]
+            out["matched_by"] = m["matched_by"]
+        for k in extra:
+            if k in m:
+                out[k] = m[k]
+        return out
+
+    scores = [m["score"] for m in final.values()]
+    summary = {
+        "assignment":            {"id": aid, "name": assn["name"], "points_possible": pts,
+                                  "published": assn.get("published")},
+        "file":                  str(path),
+        "score_column":          tc["score_header"],
+        "testing_center_rows":   len(tc["students"]),
+        "rows_without_score":    tc["blank_scores"],
+        "rows_with_bad_score":   len(tc["bad_scores"]),
+        "matched":               len(matched),
+        "matched_by":            {k: sum(1 for m in matched if m["matched_by"] == k)
+                                  for k in ("net_id", "byu_id", "name")},
+        "unmatched":             len(unmatched),
+        "conflicting_duplicates": len(conflicts),
+        "roster_students_without_score": len(roster_without),
+        "would_post":            len(to_post),
+        "already_same":          len(unchanged),
+        "kept_existing_grade":   len(kept),
+        "above_points_possible": len(over_max),
+        "score_mean":            round(sum(scores) / len(scores), 2) if scores else None,
+    }
+    warnings = []
+    if tc["header_points"] and pts and tc["header_points"] != float(pts):
+        warnings.append(f"The file says the exam is out of {tc['header_points']:g}; "
+                        f"the Canvas assignment is out of {pts:g}.")
+    if over_max:
+        warnings.append(f"{len(over_max)} score(s) exceed the assignment's "
+                        f"{pts:g} points possible.")
+    if kept:
+        warnings.append(f"{len(kept)} student(s) already have a different grade; "
+                        "pass overwrite=True to replace them.")
+    if unmatched or tc["bad_scores"] or conflicts:
+        warnings.append("Some rows will not be posted; "
+                        + ("see the lists below." if include_names
+                           else "pass include_names=True to see who."))
+    if not assn.get("published"):
+        warnings.append("The assignment is unpublished; Canvas may refuse grades for it.")
+    summary["warnings"] = warnings
+
+    if include_names:
+        summary["details"] = {
+            "unmatched":           [who(u, ("reason", "byu_id", "line")) for u in unmatched],
+            "bad_scores":          [{"name": b["name"], "net_id": b["net_id"],
+                                     "raw_score": b["raw_score"], "line": b["line"]}
+                                    for b in tc["bad_scores"]],
+            "conflicting_duplicates": [who(c, ("line",)) for c in conflicts],
+            "matched_by_name":     [who(m) for m in matched if m["matched_by"] == "name"],
+            "kept_existing_grade": [who(k, ("current",)) for k in kept],
+            "above_points_possible": [who(m) for m in over_max],
+            "roster_without_score": [r["sortable_name"] or r["name"] for r in roster_without],
+            "would_post":          [who(p, ("current",)) for p in to_post],
+        }
+
+    if not confirm or not to_post:
+        summary["mode"] = "dry-run" if to_post else "nothing to post"
+        if to_post:
+            summary["note"] = (f"Set confirm=True to post {len(to_post)} grade(s) to "
+                               f"{assn['name']!r}.")
+        return summary
+
+    grade_data = {str(p["student"]["user_id"]): {"posted_grade": _fmt_score(p["score"])}
+                  for p in to_post}
+    prog, _ = api("POST", f"/courses/{cid}/assignments/{aid}/submissions/update_grades",
+                  body={"grade_data": grade_data})
+    state = (prog or {}).get("workflow_state")
+    url = (prog or {}).get("url")
+    for _ in range(60):
+        if state in ("completed", "failed") or not url:
+            break
+        time.sleep(2)
+        p, _ = api("GET", url)
+        state = (p or {}).get("workflow_state")
+        prog = p or prog
+    summary["mode"] = "posted"
+    summary["posted"] = len(to_post)
+    summary["progress"] = {"id": (prog or {}).get("id"), "state": state,
+                           "message": (prog or {}).get("message")}
+    if state != "completed":
+        summary["warnings"].append(
+            f"Canvas's grading job is {state or 'unknown'}; check the gradebook.")
+    return summary
+
+
+# ============================================================
 # TOOL: map_assignment_ids   (writes class.yaml — confirm required)
 # ============================================================
 @mcp.tool(description="For each symbolic name in class.yaml's canvas_assignment_ids "

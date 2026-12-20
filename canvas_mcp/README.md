@@ -58,6 +58,7 @@ path / `course_id` argument.
 | `list_courses` | Every course under `CANVAS_COURSES_ROOT` (*no `course=`*) | read-only |
 | `set_canvas_assignment_group_weights` | Push `canvas_assignment_groups` weights to Canvas | Canvas side; **confirm required** |
 | `set_course_home` | Publish a page, make it the front page, set the course home to it | Canvas side; **confirm required** |
+| `upload_testing_center_scores` | Post a BYU Testing Center score CSV to an assignment's gradebook, matching by Net ID, then BYU ID, then name | Canvas side; dry-run preview → **confirm required**; keeps existing grades unless `overwrite=True`; names need `include_names=True` |
 | `shift_due_dates` | Shift every assignment date by N days, and the Class Planner notes on those days (*no `course=`; own `course_id`*) | Canvas side; **confirm required** |
 | `reschedule_to_semester` | Move dates across semesters by (week, weekday) (*no `course=`; own `course_id`*) | Canvas side; **confirm** + `acknowledge_warnings` past `target_end` |
 | `remove_lab` | Remove a lab from `labs.items` | dry-run → confirm |
@@ -187,6 +188,8 @@ per-course snippet.
 - "Fetch the current syllabus HTML from Canvas." → `fetch_page(slug='syllabus')`
 - "Who's struggling in CS 270 right now?" → `at_risk_report` (aggregate first)
 - "Give me the names of those 8 multi-flagged students." → `at_risk_report(include_names=True)`
+
+- "Post the CS 270 final from ~/Downloads/final.csv." → `upload_testing_center_scores(csv_path=..., course="cs270")` → check matches (`include_names=True` to see who missed) → `confirm=True`.
 
 **Modifying the course**
 - "Change the AI policy exam id to 1486211." → `set_canvas_assignment_id('ai_policy_exam', 1486211)` → dry-run → confirm.

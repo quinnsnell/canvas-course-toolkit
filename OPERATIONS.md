@@ -106,6 +106,10 @@ identity columns (`Student`, `ID`, `SIS User ID`, `SIS Login ID`,
 `Section`) plus the one target assignment column — so re-importing
 touches that one assignment only.
 
+To post the scores straight to Canvas instead of importing a CSV,
+use the MCP tool `upload_testing_center_scores` (it previews matches
+and posts only with `confirm=True`).
+
 Also produces grade statistics (mean, median, percentiles, letter-grade
 distribution) and a 2-point-bin histogram matching the Testing
 Center's style (right-open `[a, b)` bins + a separate perfect-score
