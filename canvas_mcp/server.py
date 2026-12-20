@@ -840,7 +840,7 @@ def at_risk_report(
                         stats[uid][poss_k]  += pp
                     elif not submitted:
                         stats[uid][poss_k]  += pp
-                if taken_k and submitted:
+                if taken_k and _took_quiz(s):
                     stats[uid][taken_k] += 1
     collect(labs_due, "labs_score", "labs_poss")
     collect(zy_due,   "zy_score",   "zy_poss")
@@ -878,6 +878,7 @@ def at_risk_report(
         "past_due_labs":       len(labs_due),
         "past_due_zybooks":    len(zy_due),
         "past_due_quizzes":    len(quiz_due),
+        "quiz_attempt_rule":   ATTEMPT_RULE,
         "thresholds": {
             "overall":          overall_threshold,
             "labs":             lab_threshold,
@@ -1541,6 +1542,26 @@ def _fc_pick_quizzes(groups: list, quizzes: list, assignment_group: str | None):
     return uniq, problems
 
 
+ATTEMPT_RULE = ("A student took a quiz when Canvas records a submission: a submitted_at "
+                "time, an attempt number, or a submitted / pending_review state. A score "
+                "Canvas entered without one (e.g. the missing-submission policy's 0) is "
+                "not an attempt.")
+
+
+def _took_quiz(sub: dict | None) -> bool:
+    """Shared attempt rule (see ATTEMPT_RULE), used by at_risk_report and
+    full_credit_for_attempted_quizzes so their counts agree."""
+    s = sub or {}
+    return bool(s.get("submitted_at") or s.get("attempt")
+                or s.get("workflow_state") in ("submitted", "pending_review"))
+
+
+def _fc_due_key(a: dict):
+    """Sort by due date (undated last), then name."""
+    due = a.get("due_at")
+    return (due is None, due or "", a.get("name", "").lower())
+
+
 def _fc_future(ts: str | None) -> bool:
     if not ts:
         return False
@@ -1552,9 +1573,17 @@ def _fc_future(ts: str | None) -> bool:
 
 @mcp.tool(description="Give full points on chosen quizzes to every student "
                       "who took the quiz and scored above 0 (the 'quizzes "
-                      "you took can't hurt you' rule). Missing quizzes, "
-                      "scores of 0, excused and not-yet-scored submissions "
-                      "are left alone. Each quiz gets ITS OWN points "
+                      "you took can't hurt you' rule). A student took the "
+                      "quiz only if Canvas has a submission (a 0 the "
+                      "missing policy entered is NOT an attempt). Missing "
+                      "quizzes, scores of 0, excused and not-yet-scored "
+                      "submissions are left alone; the preview separates "
+                      "'took it and scored 0' from 'never took it', and "
+                      "raise_zero_attempts=True (only if the instructor "
+                      "asks) also raises those who took it and scored 0. "
+                      "published_only=True skips unpublished quizzes "
+                      "(handy with assignment_group). Quizzes are listed "
+                      "by due date. Each quiz gets ITS OWN points "
                       "possible. BEFORE CALLING, ask the instructor which "
                       "quizzes: pass `quizzes` (a list of names or ids) "
                       "and/or `assignment_group` (every quiz in that one "
@@ -1572,6 +1601,8 @@ def _fc_future(ts: str | None) -> bool:
 def full_credit_for_attempted_quizzes(
     quizzes: list[str] | None = None,
     assignment_group: str | None = None,
+    published_only: bool = False,
+    raise_zero_attempts: bool = False,
     include_names: bool = False,
     confirm: bool = False,
 ) -> dict:
@@ -1585,8 +1616,10 @@ def full_credit_for_attempted_quizzes(
         return {"mode": "choose quizzes",
                 "reason": "No quizzes given. Ask the instructor which quizzes (names, "
                           "ids, or one assignment group) this applies to.",
-                "candidates": [_fc_brief(a, g["name"]) for g in groups
-                               for a in g.get("assignments") or [] if _quiz_kind(a)]}
+                "candidates": [_fc_brief(a, g["name"]) for a, g in sorted(
+                    ((a, g) for g in groups for a in g.get("assignments") or []
+                     if _quiz_kind(a) and (a.get("published") or not published_only)),
+                    key=lambda ag: _fc_due_key(ag[0]))]}
 
     chosen, problems = _fc_pick_quizzes(groups, quizzes, assignment_group)
     if problems or not chosen:
@@ -1595,6 +1628,16 @@ def full_credit_for_attempted_quizzes(
                 "problems": problems,
                 "note": "Nothing was previewed or posted. Show the problems and "
                         "candidates and ask the instructor; pass ids to be exact."}
+
+    chosen.sort(key=lambda c: _fc_due_key(c[0]))
+    skipped_unpublished = []
+    if published_only:
+        skipped_unpublished = [_fc_brief(a, g) for a, g, _ in chosen if not a.get("published")]
+        chosen = [c for c in chosen if c[0].get("published")]
+        if not chosen:
+            return {"mode": "nothing to change", "skipped_unpublished": skipped_unpublished,
+                    "note": "Every quiz chosen is unpublished; published_only=True skipped "
+                            "them all."}
 
     enrollments = paginate(
         f"/courses/{cid}/enrollments?type[]=StudentEnrollment&state[]=active"
@@ -1619,25 +1662,31 @@ def full_credit_for_attempted_quizzes(
         pts = float(pts)
         subs = paginate(f"/courses/{cid}/assignments/{aid}/submissions?per_page=100")
         by_uid = {s["user_id"]: s for s in subs if s.get("user_id") in roster}
-        buckets = {k: [] for k in ("raise", "already_full", "zero", "not_taken", "excused",
+        buckets = {k: [] for k in ("raise", "already_full", "took_zero", "not_taken",
+                                   "not_taken_zero_entered", "excused",
                                    "submitted_not_scored", "grade_without_attempt")}
         pending, late = 0, 0
         for uid, name in roster.items():
             s = by_uid.get(uid) or {}
             score = s.get("score")
             entered = s.get("entered_score", score)
-            took = bool(s.get("submitted_at") or s.get("attempt")
-                        or s.get("workflow_state") in ("submitted", "pending_review"))
+            full = entered is not None and float(entered) >= pts
+            took = _took_quiz(s)
             if s.get("excused"):
                 key = "excused"
-            elif score is None:
-                key = "submitted_not_scored" if took else "not_taken"
-            elif float(score) <= 0:
-                key = "zero"
-            elif entered is not None and float(entered) >= pts:
-                key = "already_full"
             elif not took:
-                key = "grade_without_attempt"
+                if score is None:
+                    key = "not_taken"
+                elif float(score) <= 0:
+                    key = "not_taken_zero_entered"
+                else:
+                    key = "already_full" if full else "grade_without_attempt"
+            elif score is None:
+                key = "submitted_not_scored"
+            elif full:
+                key = "already_full"
+            elif float(score) <= 0 and not raise_zero_attempts:
+                key = "took_zero"
             else:
                 key = "raise"
                 if s.get("workflow_state") == "pending_review":
@@ -1649,8 +1698,9 @@ def full_credit_for_attempted_quizzes(
         row.update({
             "would_raise_to_full": len(raise_),
             "already_full":        len(buckets["already_full"]),
-            "scored_zero":         len(buckets["zero"]),
-            "did_not_take":        len(buckets["not_taken"]),
+            "took_it_scored_zero": len(buckets["took_zero"]),
+            "did_not_take":        len(buckets["not_taken"]) + len(buckets["not_taken_zero_entered"]),
+            "did_not_take_but_0_entered": len(buckets["not_taken_zero_entered"]),
             "excused":             len(buckets["excused"]),
             "submitted_not_scored_yet": len(buckets["submitted_not_scored"]),
             "grade_without_attempt": len(buckets["grade_without_attempt"]),
@@ -1686,19 +1736,24 @@ def full_credit_for_attempted_quizzes(
             details[a["name"]] = {
                 "would_raise": [{"name": r["name"], "current": r["current"],
                                  "new": pts} for r in raise_],
-                "scored_zero": [r["name"] for r in buckets["zero"]],
-                "did_not_take": [r["name"] for r in buckets["not_taken"]],
+                "took_it_scored_zero": [r["name"] for r in buckets["took_zero"]],
+                "did_not_take": [r["name"] for r in buckets["not_taken"]
+                                 + buckets["not_taken_zero_entered"]],
                 "grade_without_attempt": [{"name": r["name"], "current": r["current"]}
                                           for r in buckets["grade_without_attempt"]],
             }
 
     total = sum(len(r) for _, _, r in plan)
     summary = {
+        "attempt_rule": ATTEMPT_RULE,
+        "zero_attempts": "raised to full" if raise_zero_attempts else "left alone",
         "quizzes": per_quiz,
         "totals": {"quizzes": len(chosen), "grades_to_raise": total,
                    "students_affected": len({x["user_id"] for _, _, r in plan for x in r})},
         "warnings": warnings,
     }
+    if skipped_unpublished:
+        summary["skipped_unpublished"] = skipped_unpublished
     if include_names:
         summary["details"] = details
 
