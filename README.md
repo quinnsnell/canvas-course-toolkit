@@ -95,8 +95,8 @@ start a new chat.
 
 Later on: `canvas-toolkit token` replaces the token, `canvas-toolkit
 register chatgpt|claude` re-adds an app's entry, `canvas-toolkit check`
-checks that each app can start the server, and `canvas-toolkit run
-<script> …` runs any of the scripts below.
+checks that each app can start the server, and
+`canvas-toolkit run <script> ...` runs any of the scripts below.
 
 **Working on the toolkit itself?** Clone it and run `./setup.sh`, which
 runs the same installer against your clone in editable mode.
